@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="تحميل تطبيق إدارة عمليات المخازن — نسخة الأندرويد، نسخة الكمبيوتر (Windows)، ونسخة الويب">
+  <meta name="theme-color" content="#0F2942">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <title>تحميل تطبيق إدارة عمليات المخازن</title>
+  <style>
+    :root {
+      --bg: #F4F6F9;
+      --surface: #FFFFFF;
+      --primary: #0F2942;
+      --accent: #1E40AF;
+      --success: #15803D;
+      --text: #0F172A;
+      --muted: #475569;
+      --border: #E2E8F0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
+      background: linear-gradient(180deg, #EAF0F6 0%, var(--bg) 280px);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 28px 16px 40px;
+    }
+    .container {
+      width: 100%;
+      max-width: 820px;
+    }
+    .header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(15, 41, 66, 0.06);
+      margin-bottom: 20px;
+    }
+    .logo {
+      width: 84px;
+      height: 84px;
+      border-radius: 20px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      color: var(--primary);
+      font-weight: 800;
+    }
+    .subtitle {
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.6;
+    }
+    .version-badge {
+      display: inline-block;
+      background: #EFF6FF;
+      color: var(--accent);
+      border: 1px solid #BFDBFE;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 4px 14px rgba(15, 41, 66, 0.04);
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .card.recommended {
+      border-color: var(--accent);
+      box-shadow: 0 10px 26px rgba(30, 64, 175, 0.12);
+    }
+    .card-top {
+      margin-bottom: 18px;
+    }
+    .badge-rec {
+      display: none;
+      margin-bottom: 10px;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 8px;
+      width: fit-content;
+    }
+    .card.recommended .badge-rec {
+      display: inline-block;
+    }
+    .icon-box {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      margin-bottom: 12px;
+      font-weight: 700;
+    }
+    .icon-android { background: #DCFCE7; color: #15803D; }
+    .icon-windows { background: #DBEAFE; color: #1D4ED8; }
+    .icon-web { background: #FEF3C7; color: #B45309; }
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+      color: var(--primary);
+    }
+    .card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      text-align: center;
+      text-decoration: none;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 15px;
+      cursor: pointer;
+      border: none;
+    }
+    .btn-android { background: var(--success); color: #FFFFFF; }
+    .btn-windows { background: var(--accent); color: #FFFFFF; }
+    .btn-web { background: var(--primary); color: #FFFFFF; }
+    .btn:hover { opacity: 0.92; }
+    .note {
+      margin-top: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <section class="header">
+      <img class="logo" src="icons/Icon-192.png" alt="شعار تطبيق إدارة عمليات المخازن">
+      <h1>تطبيق إدارة عمليات المخازن</h1>
+      <p class="subtitle">اختر النسخة المناسبة لجهازك للبدء في تسجيل الحركات ومتابعة مهام المخازن</p>
+      <span class="version-badge" id="versionBadge">الإصدار الحالي: v__APP_VERSION__</span>
+    </section>
+
+    <section class="grid">
+      <article class="card" id="card-android">
+        <div class="card-top">
+          <span class="badge-rec">الأنسب لجهازك الحالي</span>
+          <div class="icon-box icon-android">APK</div>
+          <h2>نسخة الأندرويد (الهاتف)</h2>
+          <p>تطبيق أندرويد متكامل يدعم مسح الباركود بالكاميرا وتصوير المرفقات والتنبيهات اللحظية.</p>
+        </div>
+        <a class="btn btn-android" id="btn-android" href="__APK_URL__">تحميل للأندرويد (APK)</a>
+      </article>
+
+      <article class="card" id="card-windows">
+        <div class="card-top">
+          <span class="badge-rec">الأنسب لجهازك الحالي</span>
+          <div class="icon-box icon-windows">EXE</div>
+          <h2>نسخة الكمبيوتر (Windows)</h2>
+          <p>برنامج ويندوز سريع يدعم أجهزة قارئ الباركود (USB) ورفع الملفات من الكمبيوتر.</p>
+        </div>
+        <a class="btn btn-windows" id="btn-windows" href="__WINDOWS_URL__">تحميل للكمبيوتر (ZIP)</a>
+      </article>
+
+      <article class="card" id="card-web">
+        <div class="card-top">
+          <span class="badge-rec">تعمل على أي جهاز فوراً</span>
+          <div class="icon-box icon-web">WEB</div>
+          <h2>نسخة الويب (المتصفح)</h2>
+          <p>افتح التطبيق مباشرة من المتصفح على الأندرويد أو الآيفون أو الكمبيوتر بدون تثبيت.</p>
+        </div>
+        <a class="btn btn-web" href="./">فتح نسخة الويب الآن</a>
+      </article>
+    </section>
+
+    <section class="note">
+      <strong>ملاحظات سريعة للتشغيل:</strong><br>
+      • <strong>الأندرويد:</strong> بعد تحميل ملف <code>APK</code> افتحه ووافق على «التثبيت من هذا المصدر» ثم اضغط تثبيت.<br>
+      • <strong>الكمبيوتر (Windows):</strong> بعد تحميل الملف المضغوط <code>ZIP</code>، انقر بزر الفأرة الأيمن واختر «استخراج الكل (Extract All)» ثم شغّل <code>warehouse_ops.exe</code>.
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var ua = navigator.userAgent || "";
+      if (/Android/i.test(ua)) {
+        document.getElementById("card-android").classList.add("recommended");
+      } else if (/Windows/i.test(ua)) {
+        document.getElementById("card-windows").classList.add("recommended");
+      } else {
+        document.getElementById("card-web").classList.add("recommended");
+      }
+
+      var vBadge = document.getElementById("versionBadge");
+      if (vBadge && vBadge.textContent.indexOf("__APP_VERSION__") !== -1) {
+        vBadge.textContent = "أحدث إصدار متاح";
+      }
+    })();
+  </script>
+</body>
+</html>
