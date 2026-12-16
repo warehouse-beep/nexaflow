@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -471,29 +472,45 @@ class _AddTaskWizardScreenState extends ConsumerState<AddTaskWizardScreen> {
           ),
           if (builtIn.imageAttachment.visible) ...[
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _pickImage(ImageSource.camera),
-                    icon: const Icon(Icons.camera_alt_outlined),
-                    label: Text(
-                      builtIn.imageAttachment.required
-                          ? 'التقاط صورة *'
-                          : 'التقاط صورة',
+            if (!kIsWeb &&
+                (defaultTargetPlatform == TargetPlatform.windows ||
+                    defaultTargetPlatform == TargetPlatform.linux))
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => _pickImage(ImageSource.gallery),
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: Text(
+                    builtIn.imageAttachment.required
+                        ? 'اختيار صورة من الجهاز *'
+                        : 'اختيار صورة من الجهاز',
+                  ),
+                ),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pickImage(ImageSource.camera),
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      label: Text(
+                        builtIn.imageAttachment.required
+                            ? 'التقاط صورة *'
+                            : 'التقاط صورة',
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _pickImage(ImageSource.gallery),
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('من المعرض'),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _pickImage(ImageSource.gallery),
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('من المعرض'),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
           if (_imagePreviewBytes != null) ...[
             const SizedBox(height: 10),

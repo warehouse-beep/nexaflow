@@ -8,7 +8,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/date_formatter.dart';
 import '../../domain/app_release_info.dart';
 import '../app_update_providers.dart';
-import 'web_reload_stub.dart' if (dart.library.js_interop) 'web_reload_web.dart';
+import '../utils/web_reload_stub.dart'
+    if (dart.library.js_interop) '../utils/web_reload_web.dart';
 
 class AppUpdateListener extends ConsumerStatefulWidget {
   const AppUpdateListener({
@@ -84,14 +85,20 @@ class _AppUpdateDialog extends ConsumerWidget {
 
   final AppReleaseInfo release;
 
+  bool get _isWindowsDesktop =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
   Future<void> _applyUpdate(BuildContext context) async {
     if (kIsWeb) {
       reloadWebApp();
       return;
     }
 
+    final preferredUrl = _isWindowsDesktop
+        ? release.windowsUrl.trim()
+        : release.apkUrl.trim();
     final urlStr =
-        release.apkUrl.trim().isNotEmpty ? release.apkUrl.trim() : release.webUrl.trim();
+        preferredUrl.isNotEmpty ? preferredUrl : release.webUrl.trim();
     if (urlStr.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -175,9 +182,11 @@ class _AppUpdateDialog extends ConsumerWidget {
             ],
             if (!kIsWeb) ...[
               const SizedBox(height: 10),
-              const Text(
-                'سيتم تحميل ملف التحديث (APK)، افتحه واضغط «تحديث» لإكمال التثبيت.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF475569)),
+              Text(
+                _isWindowsDesktop
+                    ? 'سيتم تحميل ملف نسخة الكمبيوتر المضغوطة (ZIP)، فك ضغطها واستبدل الملفات لإكمال التحديث.'
+                    : 'سيتم تحميل ملف التحديث (APK)، افتحه واضغط «تحديث» لإكمال التثبيت.',
+                style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
               ),
             ],
           ],

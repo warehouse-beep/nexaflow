@@ -1,4 +1,4 @@
-name: Build Android APK, Deploy Web & Notify Users
+name: Build Android, Windows & Web + Notify Users
 
 on:
   push:
@@ -26,20 +26,49 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build_and_publish:
-    name: Build APK + Web + Publish OTA Update
+  prepare:
+    name: Compute Release Metadata
     runs-on: ubuntu-latest
-
+    outputs:
+      build_number: ${{ steps.meta.outputs.build_number }}
+      version_name: ${{ steps.meta.outputs.version_name }}
+      base_href: ${{ steps.meta.outputs.base_href }}
+      web_url: ${{ steps.meta.outputs.web_url }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
       - name: Validate required Supabase secrets
         run: |
           if [ -z "${{ secrets.SUPABASE_URL }}" ] || [ -z "${{ secrets.SUPABASE_ANON_KEY }}" ]; then
             echo "::error::يرجى إضافة SUPABASE_URL و SUPABASE_ANON_KEY في GitHub Secrets"
             exit 1
           fi
+
+      - name: Compute version and base href
+        id: meta
+        run: |
+          BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 1))
+          VERSION_NAME="1.0.${BUILD_NUMBER}"
+          OWNER="${GITHUB_REPOSITORY%%/*}"
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          if [[ "$REPO_NAME" == *.github.io ]]; then
+            BASE_HREF="/"
+            WEB_URL="https://${REPO_NAME}/"
+          else
+            BASE_HREF="/${REPO_NAME}/"
+            WEB_URL="https://${OWNER}.github.io/${REPO_NAME}/"
+          fi
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "base_href=${BASE_HREF}" >> "$GITHUB_OUTPUT"
+          echo "web_url=${WEB_URL}" >> "$GITHUB_OUTPUT"
+
+  build_android_web:
+    name: Build Android APK + Web PWA
+    needs: prepare
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -165,25 +194,6 @@ jobs:
               open(groovy_path, "w").write(txt)
           PYEOF
 
-      - name: Compute version and base href
-        id: meta
-        run: |
-          BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 1))
-          VERSION_NAME="1.0.${BUILD_NUMBER}"
-          OWNER="${GITHUB_REPOSITORY%%/*}"
-          REPO_NAME="${GITHUB_REPOSITORY#*/}"
-          if [[ "$REPO_NAME" == *.github.io ]]; then
-            BASE_HREF="/"
-            WEB_URL="https://${REPO_NAME}/"
-          else
-            BASE_HREF="/${REPO_NAME}/"
-            WEB_URL="https://${OWNER}.github.io/${REPO_NAME}/"
-          fi
-          echo "BUILD_NUMBER=${BUILD_NUMBER}" >> "$GITHUB_ENV"
-          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
-          echo "BASE_HREF=${BASE_HREF}" >> "$GITHUB_ENV"
-          echo "WEB_URL=${WEB_URL}" >> "$GITHUB_ENV"
-
       - name: Install Flutter dependencies & verify code
         run: |
           flutter pub get
@@ -193,26 +203,32 @@ jobs:
         run: |
           chmod +x android/gradlew || true
           flutter build apk --release \
-            --build-name="${{ env.VERSION_NAME }}" \
-            --build-number="${{ env.BUILD_NUMBER }}" \
+            --build-name="${{ needs.prepare.outputs.version_name }}" \
+            --build-number="${{ needs.prepare.outputs.build_number }}" \
             --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
             --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}" \
-            --dart-define=APP_VERSION="${{ env.VERSION_NAME }}" \
-            --dart-define=APP_BUILD_NUMBER="${{ env.BUILD_NUMBER }}" \
+            --dart-define=APP_VERSION="${{ needs.prepare.outputs.version_name }}" \
+            --dart-define=APP_BUILD_NUMBER="${{ needs.prepare.outputs.build_number }}" \
             --dart-define=GITHUB_REPO="${{ github.repository }}"
 
           mkdir -p dist_release
-          cp build/app/outputs/flutter-apk/app-release.apk "dist_release/warehouse-ops-v${{ env.VERSION_NAME }}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist_release/warehouse-ops-v${{ needs.prepare.outputs.version_name }}.apk"
           cp build/app/outputs/flutter-apk/app-release.apk "dist_release/warehouse-ops-latest.apk"
+
+      - name: Upload Android APKs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-apks
+          path: dist_release/*.apk
 
       - name: Build Web PWA
         run: |
           flutter build web --release \
-            --base-href="${{ env.BASE_HREF }}" \
+            --base-href="${{ needs.prepare.outputs.base_href }}" \
             --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
             --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}" \
-            --dart-define=APP_VERSION="${{ env.VERSION_NAME }}" \
-            --dart-define=APP_BUILD_NUMBER="${{ env.BUILD_NUMBER }}" \
+            --dart-define=APP_VERSION="${{ needs.prepare.outputs.version_name }}" \
+            --dart-define=APP_BUILD_NUMBER="${{ needs.prepare.outputs.build_number }}" \
             --dart-define=GITHUB_REPO="${{ github.repository }}"
 
       - name: Upload Web artifact for GitHub Pages
@@ -220,21 +236,109 @@ jobs:
         with:
           path: build/web
 
-      - name: Publish GitHub Release with APK
+  build_windows:
+    name: Build Windows Desktop (.exe)
+    needs: prepare
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+
+      - name: Ensure Windows scaffolding & preserve custom icon
+        shell: pwsh
+        run: |
+          if (-Not (Test-Path "windows/CMakeLists.txt")) {
+            New-Item -ItemType Directory -Force -Path "$env:TEMP/nf_win_backup" | Out-Null
+            if (Test-Path "windows/runner/resources/app_icon.ico") {
+              Copy-Item "windows/runner/resources/app_icon.ico" "$env:TEMP/nf_win_backup/app_icon.ico" -Force
+            }
+            flutter create --platforms=windows --project-name warehouse_ops .
+            if (Test-Path "$env:TEMP/nf_win_backup/app_icon.ico") {
+              Copy-Item "$env:TEMP/nf_win_backup/app_icon.ico" "windows/runner/resources/app_icon.ico" -Force
+            }
+          }
+          $mainCpp = "windows/runner/main.cpp"
+          if (Test-Path $mainCpp) {
+            $cpp = Get-Content $mainCpp -Raw -Encoding UTF8
+            $cpp = $cpp.Replace('L"warehouse_ops"', 'L"\u0625\u062F\u0627\u0631\u0629 \u0639\u0645\u0644\u064A\u0627\u062A \u0627\u0644\u0645\u062E\u0627\u0632\u0646"')
+            Set-Content $mainCpp $cpp -Encoding UTF8 -NoNewline
+          }
+
+      - name: Build Windows Release
+        shell: pwsh
+        run: |
+          flutter pub get
+          flutter build windows --release `
+            --build-name="${{ needs.prepare.outputs.version_name }}" `
+            --build-number="${{ needs.prepare.outputs.build_number }}" `
+            --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" `
+            --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}" `
+            --dart-define=APP_VERSION="${{ needs.prepare.outputs.version_name }}" `
+            --dart-define=APP_BUILD_NUMBER="${{ needs.prepare.outputs.build_number }}" `
+            --dart-define=GITHUB_REPO="${{ github.repository }}"
+
+          $releaseDir = "build/windows/x64/runner/Release"
+          if (-Not (Test-Path $releaseDir)) {
+            $releaseDir = "build/windows/runner/Release"
+          }
+          New-Item -ItemType Directory -Force -Path "dist_windows" | Out-Null
+          $zipVer = "dist_windows/warehouse-ops-windows-v${{ needs.prepare.outputs.version_name }}.zip"
+          $zipLatest = "dist_windows/warehouse-ops-windows-latest.zip"
+          Compress-Archive -Path "$releaseDir/*" -DestinationPath $zipVer -Force
+          Copy-Item $zipVer $zipLatest -Force
+
+      - name: Upload Windows ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release-zip
+          path: dist_windows/*.zip
+
+  publish_release:
+    name: Publish GitHub Release & Notify App Users
+    needs: [prepare, build_android_web, build_windows]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Android APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: android-release-apks
+          path: release_assets
+
+      - name: Download Windows ZIP
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-release-zip
+          path: release_assets
+
+      - name: Publish GitHub Release (Android APK + Windows Desktop ZIP)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "v${{ env.VERSION_NAME }}"
-          name: "إصدار v${{ env.VERSION_NAME }}"
-          body: "تحديث تلقائي لتطبيق إدارة عمليات المخازن (Build ${{ env.BUILD_NUMBER }})"
+          tag_name: "v${{ needs.prepare.outputs.version_name }}"
+          name: "إصدار v${{ needs.prepare.outputs.version_name }}"
+          body: "تحديث تلقائي لتطبيق إدارة عمليات المخازن - نسخة الأندرويد والكمبيوتر (Build ${{ needs.prepare.outputs.build_number }})"
           files: |
-            dist_release/warehouse-ops-v${{ env.VERSION_NAME }}.apk
-            dist_release/warehouse-ops-latest.apk
+            release_assets/*
 
-      - name: Upload APK to Supabase & Notify All App Users
+      - name: Upload Builds to Supabase & Notify All App Users
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          IS_MANDATORY: ${{ inputs.is_mandatory || false }}
+          VERSION_NAME: ${{ needs.prepare.outputs.version_name }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+          WEB_URL: ${{ needs.prepare.outputs.web_url }}
+          GITHUB_REPO: ${{ github.repository }}
+          IS_MANDATORY: ${{ inputs.is_mandatory == true }}
           INPUT_NOTES: ${{ inputs.release_notes }}
         run: |
           if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
@@ -244,19 +348,33 @@ jobs:
 
           BASE_URL="${SUPABASE_URL%/}"
 
-          # 1) رفع ملف APK الأحدث مع الاستبدال للحفاظ على المساحة المجانية
           curl -fsSL -X POST \
             "${BASE_URL}/storage/v1/object/app_releases/warehouse-ops-latest.apk" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "x-upsert: true" \
             -H "Content-Type: application/vnd.android.package-archive" \
-            --data-binary "@dist_release/warehouse-ops-latest.apk"
+            --data-binary "@release_assets/warehouse-ops-latest.apk"
 
-          export APK_PUBLIC_URL="${BASE_URL}/storage/v1/object/public/app_releases/warehouse-ops-latest.apk?v=${{ env.BUILD_NUMBER }}"
+          APK_PUBLIC_URL="${BASE_URL}/storage/v1/object/public/app_releases/warehouse-ops-latest.apk?v=${BUILD_NUMBER}"
+
+          WINDOWS_PUBLIC_URL="https://github.com/${GITHUB_REPO}/releases/download/v${VERSION_NAME}/warehouse-ops-windows-latest.zip"
+          if curl -fsSL -X POST \
+            "${BASE_URL}/storage/v1/object/app_releases/warehouse-ops-windows-latest.zip" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "x-upsert: true" \
+            -H "Content-Type: application/zip" \
+            --data-binary "@release_assets/warehouse-ops-windows-latest.zip"; then
+            WINDOWS_PUBLIC_URL="${BASE_URL}/storage/v1/object/public/app_releases/warehouse-ops-windows-latest.zip?v=${BUILD_NUMBER}"
+          else
+            echo "::warning::تعذر رفع نسخة الويندوز إلى Supabase Storage (ربما تجاوزت الحد الأقصى للملف)، سيتم استخدام رابط GitHub Release."
+          fi
+
+          export APK_PUBLIC_URL
+          export WINDOWS_PUBLIC_URL
           export BASE_URL
 
-          # 2) استخراج ملاحظات التحديث بأمان وإرسالها لجدول app_releases لتصل لجميع المستخدمين فوراً
           python3 - <<'PYEOF'
           import json, os, subprocess, urllib.request
 
@@ -268,6 +386,7 @@ jobs:
               "version_name": os.environ["VERSION_NAME"],
               "build_number": int(os.environ["BUILD_NUMBER"]),
               "apk_url": os.environ["APK_PUBLIC_URL"],
+              "windows_url": os.environ["WINDOWS_PUBLIC_URL"],
               "web_url": os.environ["WEB_URL"],
               "release_notes": notes,
               "is_mandatory": os.environ.get("IS_MANDATORY", "false").lower() == "true",
@@ -290,7 +409,7 @@ jobs:
 
   deploy_pages:
     name: Deploy Web PWA to GitHub Pages
-    needs: build_and_publish
+    needs: build_android_web
     runs-on: ubuntu-latest
     continue-on-error: true
     environment:

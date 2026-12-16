@@ -9,11 +9,15 @@ CREATE TABLE IF NOT EXISTS public.app_releases (
   version_name text NOT NULL,
   build_number integer NOT NULL CHECK (build_number > 0),
   apk_url text NOT NULL DEFAULT '',
+  windows_url text NOT NULL DEFAULT '',
   web_url text NOT NULL DEFAULT '',
   release_notes text NOT NULL DEFAULT '',
   is_mandatory boolean NOT NULL DEFAULT false,
   published_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.app_releases
+  ADD COLUMN IF NOT EXISTS windows_url text NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_app_releases_build_number
   ON public.app_releases (build_number DESC, published_at DESC);
