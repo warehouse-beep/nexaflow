@@ -154,6 +154,9 @@ abstract final class WarehouseHierarchy {
     if (!subCategoriesFor(main).contains(sub)) {
       return const [];
     }
+    if (sub == SubCategory.transfer) {
+      return const [MovementType.transfer];
+    }
     switch (main) {
       case MainCategory.other:
       case MainCategory.shipping:
@@ -183,6 +186,8 @@ abstract final class WarehouseHierarchy {
         return const Color(0xFF15803D);
       case MovementType.issue:
         return const Color(0xFFEA580C);
+      case MovementType.transfer:
+        return const Color(0xFF0284C7);
       case MovementType.general:
         return const Color(0xFF475569);
     }

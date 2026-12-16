@@ -13,6 +13,7 @@ import '../../admin_studio/presentation/widgets/custom_data_badges.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../updates/presentation/widgets/app_update_widgets.dart';
 import 'items_providers.dart';
+import 'item_barcode_audit_screen.dart';
 import 'widgets/add_item_sheet.dart';
 
 class ItemsScreen extends ConsumerStatefulWidget {
@@ -198,38 +199,59 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (val) {
-                      ref.read(itemsSearchQueryProvider.notifier).state = val;
-                    },
-                    decoration: InputDecoration(
-                      hintText: 'ابحث باسم الصنف أو الباركود...',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _searchController.text.isNotEmpty
-                          ? IconButton(
-                              onPressed: () {
-                                _searchController.clear();
-                                ref
-                                    .read(itemsSearchQueryProvider.notifier)
-                                    .state = '';
-                              },
-                              icon: const Icon(Icons.clear_rounded),
-                            )
-                          : null,
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (val) {
+                          ref.read(itemsSearchQueryProvider.notifier).state = val;
+                        },
+                        decoration: InputDecoration(
+                          hintText: 'ابحث باسم الصنف أو الباركود...',
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: _searchController.text.isNotEmpty
+                              ? IconButton(
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    ref
+                                        .read(itemsSearchQueryProvider.notifier)
+                                        .state = '';
+                                  },
+                                  icon: const Icon(Icons.clear_rounded),
+                                )
+                              : null,
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      height: 52,
+                      child: OutlinedButton(
+                        onPressed: _scanToSearch,
+                        child: const Icon(Icons.qr_code_scanner_rounded),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  height: 52,
-                  child: OutlinedButton(
-                    onPressed: _scanToSearch,
-                    child: const Icon(Icons.qr_code_scanner_rounded),
+                const SizedBox(height: 8),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0284C7),
+                    minimumSize: const Size(0, 46),
                   ),
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ItemBarcodeAuditScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: const Text('فحص شامل للصنف والحركات بالباركود'),
                 ),
               ],
             ),
