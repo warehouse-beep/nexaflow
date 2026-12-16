@@ -1,0 +1,303 @@
+name: Build Android APK, Deploy Web & Notify Users
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      is_mandatory:
+        description: "تحديث إجباري لجميع المستخدمين؟"
+        type: boolean
+        required: false
+        default: false
+      release_notes:
+        description: "ملاحظات التحديث (تترك فارغة لاستخدام رسالة الـ Commit)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "nexaflow-release"
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: nexaflow
+
+jobs:
+  build_and_publish:
+    name: Build APK + Web + Publish OTA Update
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate required Supabase secrets
+        run: |
+          if [ -z "${{ secrets.SUPABASE_URL }}" ] || [ -z "${{ secrets.SUPABASE_ANON_KEY }}" ]; then
+            echo "::error::يرجى إضافة SUPABASE_URL و SUPABASE_ANON_KEY في GitHub Secrets"
+            exit 1
+          fi
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+
+      - name: Ensure Android & Web scaffolding exists without losing custom configs
+        run: |
+          if [ ! -f "android/gradlew" ] || ( [ ! -f "android/app/build.gradle.kts" ] && [ ! -f "android/app/build.gradle" ] ); then
+            mkdir -p /tmp/nf_backup
+            cp android/app/src/main/AndroidManifest.xml /tmp/nf_backup/AndroidManifest.xml
+            cp -r android/app/src/main/res /tmp/nf_backup/res
+            cp web/index.html /tmp/nf_backup/index.html
+            cp web/manifest.json /tmp/nf_backup/manifest.json
+            [ -f web/favicon.png ] && cp web/favicon.png /tmp/nf_backup/favicon.png
+            [ -d web/icons ] && cp -r web/icons /tmp/nf_backup/web_icons
+            flutter create --platforms=android,web --project-name warehouse_ops .
+            cp /tmp/nf_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+            rm -rf android/app/src/main/res/mipmap-*
+            cp -r /tmp/nf_backup/res/* android/app/src/main/res/
+            cp /tmp/nf_backup/index.html web/index.html
+            cp /tmp/nf_backup/manifest.json web/manifest.json
+            [ -f /tmp/nf_backup/favicon.png ] && cp /tmp/nf_backup/favicon.png web/favicon.png
+            if [ -d /tmp/nf_backup/web_icons ]; then
+              rm -rf web/icons
+              cp -r /tmp/nf_backup/web_icons web/icons
+            fi
+          fi
+
+      - name: Configure Android signing & minSdk
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          python3 - <<'PYEOF'
+          import base64, os, re, textwrap
+
+          ks_b64 = os.environ.get("ANDROID_KEYSTORE_BASE64", "").strip()
+          has_keystore = False
+          if ks_b64:
+              with open("android/upload-keystore.jks", "wb") as f:
+                  f.write(base64.b64decode(ks_b64))
+              with open("android/key.properties", "w") as f:
+                  f.write(f"storePassword={os.environ.get('ANDROID_KEYSTORE_PASSWORD', '')}\n")
+                  f.write(f"keyPassword={os.environ.get('ANDROID_KEY_PASSWORD', '')}\n")
+                  f.write(f"keyAlias={os.environ.get('ANDROID_KEY_ALIAS', 'upload')}\n")
+                  f.write("storeFile=../upload-keystore.jks\n")
+              has_keystore = True
+
+          kts_path = "android/app/build.gradle.kts"
+          groovy_path = "android/app/build.gradle"
+
+          if os.path.exists(kts_path):
+              txt = open(kts_path).read()
+              txt = re.sub(r"minSdk\s*=\s*\S+", "minSdk = 21", txt)
+              if has_keystore and "key.properties" not in txt:
+                  imports = "import java.util.Properties\nimport java.io.FileInputStream\n\n"
+                  props_block = textwrap.dedent("""\
+                      val keystoreProperties = Properties()
+                      val keystorePropertiesFile = rootProject.file("key.properties")
+                      if (keystorePropertiesFile.exists()) {
+                          keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+                      }
+
+                      android {""")
+                  txt = imports + txt
+                  txt = txt.replace("android {", props_block, 1)
+                  signing_block = (
+                      "    signingConfigs {\n"
+                      '        create("release") {\n'
+                      '            keyAlias = keystoreProperties.getProperty("keyAlias")\n'
+                      '            keyPassword = keystoreProperties.getProperty("keyPassword")\n'
+                      '            storeFile = file(keystoreProperties.getProperty("storeFile"))\n'
+                      '            storePassword = keystoreProperties.getProperty("storePassword")\n'
+                      "        }\n"
+                      "    }\n\n"
+                      "    buildTypes {"
+                  )
+                  txt = txt.replace("buildTypes {", signing_block, 1)
+                  txt = re.sub(
+                      r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
+                      'signingConfig = signingConfigs.getByName("release")',
+                      txt,
+                  )
+              open(kts_path, "w").write(txt)
+          elif os.path.exists(groovy_path):
+              txt = open(groovy_path).read()
+              txt = re.sub(r"minSdkVersion\s+\S+", "minSdkVersion 21", txt)
+              txt = re.sub(r"minSdk\s+\S+", "minSdk 21", txt)
+              if has_keystore and "key.properties" not in txt:
+                  props_block = textwrap.dedent("""\
+                      def keystoreProperties = new Properties()
+                      def keystorePropertiesFile = rootProject.file('key.properties')
+                      if (keystorePropertiesFile.exists()) {
+                          keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+                      }
+
+                      android {""")
+                  txt = txt.replace("android {", props_block, 1)
+                  signing_block = (
+                      "    signingConfigs {\n"
+                      "        release {\n"
+                      "            keyAlias keystoreProperties['keyAlias']\n"
+                      "            keyPassword keystoreProperties['keyPassword']\n"
+                      "            storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null\n"
+                      "            storePassword keystoreProperties['storePassword']\n"
+                      "        }\n"
+                      "    }\n\n"
+                      "    buildTypes {"
+                  )
+                  txt = txt.replace("buildTypes {", signing_block, 1)
+                  txt = txt.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
+              open(groovy_path, "w").write(txt)
+          PYEOF
+
+      - name: Compute version and base href
+        id: meta
+        run: |
+          BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 1))
+          VERSION_NAME="1.0.${BUILD_NUMBER}"
+          OWNER="${GITHUB_REPOSITORY%%/*}"
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          if [[ "$REPO_NAME" == *.github.io ]]; then
+            BASE_HREF="/"
+            WEB_URL="https://${REPO_NAME}/"
+          else
+            BASE_HREF="/${REPO_NAME}/"
+            WEB_URL="https://${OWNER}.github.io/${REPO_NAME}/"
+          fi
+          echo "BUILD_NUMBER=${BUILD_NUMBER}" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "BASE_HREF=${BASE_HREF}" >> "$GITHUB_ENV"
+          echo "WEB_URL=${WEB_URL}" >> "$GITHUB_ENV"
+
+      - name: Install Flutter dependencies & verify code
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Build Android Release APK
+        run: |
+          chmod +x android/gradlew || true
+          flutter build apk --release \
+            --build-name="${{ env.VERSION_NAME }}" \
+            --build-number="${{ env.BUILD_NUMBER }}" \
+            --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
+            --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}" \
+            --dart-define=APP_VERSION="${{ env.VERSION_NAME }}" \
+            --dart-define=APP_BUILD_NUMBER="${{ env.BUILD_NUMBER }}" \
+            --dart-define=GITHUB_REPO="${{ github.repository }}"
+
+          mkdir -p dist_release
+          cp build/app/outputs/flutter-apk/app-release.apk "dist_release/warehouse-ops-v${{ env.VERSION_NAME }}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist_release/warehouse-ops-latest.apk"
+
+      - name: Build Web PWA
+        run: |
+          flutter build web --release \
+            --base-href="${{ env.BASE_HREF }}" \
+            --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
+            --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}" \
+            --dart-define=APP_VERSION="${{ env.VERSION_NAME }}" \
+            --dart-define=APP_BUILD_NUMBER="${{ env.BUILD_NUMBER }}" \
+            --dart-define=GITHUB_REPO="${{ github.repository }}"
+
+      - name: Upload Web artifact for GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: nexaflow/build/web
+
+      - name: Publish GitHub Release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "v${{ env.VERSION_NAME }}"
+          name: "إصدار v${{ env.VERSION_NAME }}"
+          body: "تحديث تلقائي لتطبيق إدارة عمليات المخازن (Build ${{ env.BUILD_NUMBER }})"
+          files: |
+            nexaflow/dist_release/warehouse-ops-v${{ env.VERSION_NAME }}.apk
+            nexaflow/dist_release/warehouse-ops-latest.apk
+
+      - name: Upload APK to Supabase & Notify All App Users
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          IS_MANDATORY: ${{ inputs.is_mandatory == true }}
+          INPUT_NOTES: ${{ inputs.release_notes }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::warning::لم يتم ضبط SUPABASE_SERVICE_ROLE_KEY في Secrets — لن يتم إرسال تنبيه التحديث داخل التطبيق تلقائياً."
+            exit 0
+          fi
+
+          BASE_URL="${SUPABASE_URL%/}"
+
+          curl -fsSL -X POST \
+            "${BASE_URL}/storage/v1/object/app_releases/warehouse-ops-latest.apk" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "x-upsert: true" \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            --data-binary "@dist_release/warehouse-ops-latest.apk"
+
+          export APK_PUBLIC_URL="${BASE_URL}/storage/v1/object/public/app_releases/warehouse-ops-latest.apk?v=${{ env.BUILD_NUMBER }}"
+          export BASE_URL
+
+          python3 - <<'PYEOF'
+          import json, os, subprocess, urllib.request
+
+          notes = os.environ.get("INPUT_NOTES", "").strip()
+          if not notes:
+              notes = subprocess.check_output(["git", "log", "-1", "--pretty=%s"]).decode("utf-8").strip()
+
+          payload = {
+              "version_name": os.environ["VERSION_NAME"],
+              "build_number": int(os.environ["BUILD_NUMBER"]),
+              "apk_url": os.environ["APK_PUBLIC_URL"],
+              "web_url": os.environ["WEB_URL"],
+              "release_notes": notes,
+              "is_mandatory": os.environ.get("IS_MANDATORY", "false").lower() == "true",
+          }
+
+          req = urllib.request.Request(
+              f"{os.environ['BASE_URL']}/rest/v1/app_releases",
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Authorization": f"Bearer {os.environ['SUPABASE_SERVICE_ROLE_KEY']}",
+                  "apikey": os.environ["SUPABASE_SERVICE_ROLE_KEY"],
+                  "Content-Type": "application/json",
+                  "Prefer": "return=minimal",
+              },
+              method="POST",
+          )
+          with urllib.request.urlopen(req) as resp:
+              print("Published app_releases status:", resp.status)
+          PYEOF
+
+  deploy_pages:
+    name: Deploy Web PWA to GitHub Pages
+    needs: build_and_publish
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
