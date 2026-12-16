@@ -145,7 +145,7 @@ BEGIN
       l.created_by AS uid,
       COUNT(*) AS logs_cnt,
       COALESCE(SUM(l.quantity), 0)::numeric(14,2) AS qty_sum,
-      COUNT(*) FILTER (WHERE l.main_category = 'الإنتاج') AS prod_cnt,
+      COUNT(*) FILTER (WHERE l.main_category IN ('بستانا', 'الإنتاج')) AS prod_cnt,
       COUNT(*) FILTER (WHERE l.main_category = 'الشحن') AS ship_cnt,
       COUNT(*) FILTER (WHERE l.main_category = 'الغير') AS other_cnt,
       COUNT(*) FILTER (WHERE l.image_url IS NOT NULL AND l.image_url <> '') AS img_cnt,

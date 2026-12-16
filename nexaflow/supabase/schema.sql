@@ -117,9 +117,9 @@ CREATE TRIGGER trg_work_orders_updated_at
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.warehouse_logs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  main_category text NOT NULL CHECK (main_category IN ('الغير', 'الشحن', 'الإنتاج')),
+  main_category text NOT NULL CHECK (main_category IN ('الغير', 'الشحن', 'بستانا')),
   sub_category text NOT NULL CHECK (
-    sub_category IN ('تحميلات', 'تصنيع', 'التصدير', 'التصنيع', 'التعبئة', 'التجفيد')
+    sub_category IN ('تحميلات', 'تصنيع', 'التصدير', 'التصنيع', 'التعبئة', 'التجفيد', 'التحويل', 'المشتريات', 'المبيعات')
   ),
   movement_type text NOT NULL CHECK (movement_type IN ('صرف', 'استلام', 'عام')),
   work_order_id uuid REFERENCES public.work_orders(id) ON DELETE RESTRICT,
@@ -134,16 +134,16 @@ CREATE TABLE IF NOT EXISTS public.warehouse_logs (
   created_at timestamptz NOT NULL DEFAULT now(),
 
   CONSTRAINT chk_warehouse_category_hierarchy CHECK (
-    (main_category = 'الغير' AND sub_category IN ('تحميلات', 'تصنيع') AND movement_type = 'عام')
+    (main_category = 'الغير' AND sub_category IN ('تحميلات', 'تصنيع', 'التحويل') AND movement_type = 'عام')
     OR
     (main_category = 'الشحن' AND sub_category = 'التصدير' AND movement_type = 'عام')
     OR
-    (main_category = 'الإنتاج' AND sub_category IN ('التصنيع', 'التعبئة', 'التجفيد') AND movement_type IN ('صرف', 'استلام'))
+    (main_category = 'بستانا' AND sub_category IN ('التصنيع', 'التعبئة', 'التجفيد', 'التحويل', 'المشتريات', 'المبيعات') AND movement_type IN ('صرف', 'استلام'))
   ),
 
   CONSTRAINT chk_work_order_applicable_categories CHECK (
     work_order_id IS NULL
-    OR (main_category = 'الإنتاج' AND sub_category = 'التعبئة')
+    OR (main_category = 'بستانا' AND sub_category = 'التعبئة')
     OR (main_category = 'الشحن' AND sub_category = 'التصدير')
   )
 );
@@ -176,7 +176,7 @@ SELECT
 
   COALESCE(
     SUM(wl.quantity) FILTER (
-      WHERE wl.main_category = 'الإنتاج'
+      WHERE wl.main_category = 'بستانا'
         AND wl.sub_category = 'التعبئة'
         AND wl.movement_type = 'صرف'
     ),
@@ -185,7 +185,7 @@ SELECT
 
   COALESCE(
     SUM(wl.quantity) FILTER (
-      WHERE wl.main_category = 'الإنتاج'
+      WHERE wl.main_category = 'بستانا'
         AND wl.sub_category = 'التعبئة'
         AND wl.movement_type = 'استلام'
     ),
@@ -203,7 +203,7 @@ SELECT
   GREATEST(
     wo.target_quantity - COALESCE(
       SUM(wl.quantity) FILTER (
-        WHERE wl.main_category = 'الإنتاج'
+        WHERE wl.main_category = 'بستانا'
           AND wl.sub_category = 'التعبئة'
           AND wl.movement_type = 'استلام'
       ),
@@ -217,7 +217,7 @@ SELECT
       (
         COALESCE(
           SUM(wl.quantity) FILTER (
-            WHERE wl.main_category = 'الإنتاج'
+            WHERE wl.main_category = 'بستانا'
               AND wl.sub_category = 'التعبئة'
               AND wl.movement_type = 'استلام'
           ),

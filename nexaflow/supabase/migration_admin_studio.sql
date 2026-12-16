@@ -38,7 +38,7 @@ SELECT
 
   COALESCE(
     SUM(wl.quantity) FILTER (
-      WHERE wl.main_category = 'الإنتاج'
+      WHERE wl.main_category = 'بستانا'
         AND wl.sub_category = 'التعبئة'
         AND wl.movement_type = 'صرف'
     ),
@@ -47,7 +47,7 @@ SELECT
 
   COALESCE(
     SUM(wl.quantity) FILTER (
-      WHERE wl.main_category = 'الإنتاج'
+      WHERE wl.main_category = 'بستانا'
         AND wl.sub_category = 'التعبئة'
         AND wl.movement_type = 'استلام'
     ),
@@ -65,7 +65,7 @@ SELECT
   GREATEST(
     wo.target_quantity - COALESCE(
       SUM(wl.quantity) FILTER (
-        WHERE wl.main_category = 'الإنتاج'
+        WHERE wl.main_category = 'بستانا'
           AND wl.sub_category = 'التعبئة'
           AND wl.movement_type = 'استلام'
       ),
@@ -79,7 +79,7 @@ SELECT
       (
         COALESCE(
           SUM(wl.quantity) FILTER (
-            WHERE wl.main_category = 'الإنتاج'
+            WHERE wl.main_category = 'بستانا'
               AND wl.sub_category = 'التعبئة'
               AND wl.movement_type = 'استلام'
           ),
@@ -123,10 +123,10 @@ CREATE TABLE IF NOT EXISTS public.custom_fields (
   is_required boolean NOT NULL DEFAULT false,
   is_active boolean NOT NULL DEFAULT true,
   applies_to_main_category text CHECK (
-    applies_to_main_category IS NULL OR applies_to_main_category IN ('الغير', 'الشحن', 'الإنتاج')
+    applies_to_main_category IS NULL OR applies_to_main_category IN ('الغير', 'الشحن', 'بستانا')
   ),
   applies_to_sub_category text CHECK (
-    applies_to_sub_category IS NULL OR applies_to_sub_category IN ('تحميلات', 'تصنيع', 'التصدير', 'التصنيع', 'التعبئة', 'التجفيد')
+    applies_to_sub_category IS NULL OR applies_to_sub_category IN ('تحميلات', 'تصنيع', 'التصدير', 'التصنيع', 'التعبئة', 'التجفيد', 'التحويل', 'المشتريات', 'المبيعات')
   ),
   applies_to_movement_type text CHECK (
     applies_to_movement_type IS NULL OR applies_to_movement_type IN ('صرف', 'استلام', 'عام')

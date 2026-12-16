@@ -12,6 +12,7 @@ import '../../../activity_feed/domain/warehouse_log.dart';
 import '../../../activity_feed/presentation/activity_feed_providers.dart';
 import '../../../shipping/domain/work_order_summary.dart';
 import '../../../shipping/presentation/shipping_providers.dart';
+import '../utils/daily_report_pdf_generator.dart';
 import '../whatsapp_share_helper.dart';
 
 class ConsolidatedReportScreen extends StatelessWidget {
@@ -40,6 +41,7 @@ class _ConsolidatedReportTabState extends ConsumerState<ConsolidatedReportTab> {
   DateTime _selectedDate = DateTime.now();
   bool _includeWorkOrders = true;
   bool _includeEngagement = true;
+  bool _isExportingPdf = false;
 
   final NumberFormat _numFormat = NumberFormat('#,##0.##', 'en');
 
@@ -59,6 +61,42 @@ class _ConsolidatedReportTabState extends ConsumerState<ConsolidatedReportTab> {
     );
     if (picked != null) {
       setState(() => _selectedDate = picked);
+    }
+  }
+
+  Future<void> _exportPdfToWhatsApp({
+    required List<WarehouseLog> dayLogs,
+    required List<WorkOrderSummary> openOrders,
+  }) async {
+    if (_isExportingPdf) return;
+    setState(() => _isExportingPdf = true);
+    try {
+      final bytes = await DailyReportPdfGenerator.generate(
+        reportDate: _selectedDate,
+        dayLogs: dayLogs,
+        openOrders: openOrders,
+        includeWorkOrders: _includeWorkOrders,
+        includeEngagement: _includeEngagement,
+      );
+      if (!mounted) return;
+      final fileName = 'warehouse-daily-report-${_dateIso(_selectedDate)}.pdf';
+      await WhatsAppShareHelper.sharePdfBytes(
+        context,
+        bytes: bytes,
+        filename: fileName,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر إنشاء ملف PDF للتقرير حالياً.'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isExportingPdf = false);
+      }
     }
   }
 
@@ -244,7 +282,7 @@ class _ConsolidatedReportTabState extends ConsumerState<ConsolidatedReportTab> {
                       runSpacing: 6,
                       children: [
                         FilterChip(
-                          label: const Text('تضمين أوامر الشغل بالرسالة'),
+                          label: const Text('تضمين أوامر الشغل في التقرير'),
                           selected: _includeWorkOrders,
                           onSelected: (v) =>
                               setState(() => _includeWorkOrders = v),
@@ -265,33 +303,81 @@ class _ConsolidatedReportTabState extends ConsumerState<ConsolidatedReportTab> {
                             style: ElevatedButton.styleFrom(
                               backgroundColor: const Color(0xFF16A34A),
                             ),
-                            onPressed: () => WhatsAppShareHelper.shareText(
-                              context,
-                              reportMessage,
+                            onPressed: _isExportingPdf
+                                ? null
+                                : () => _exportPdfToWhatsApp(
+                                      dayLogs: dayLogs,
+                                      openOrders: openOrders,
+                                    ),
+                            icon: _isExportingPdf
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.picture_as_pdf_rounded),
+                            label: Text(
+                              _isExportingPdf
+                                  ? 'جاري تجهيز PDF...'
+                                  : 'تصدير PDF للواتساب',
                             ),
-                            icon: const Icon(Icons.share_rounded),
-                            label: const Text('إرسال مباشر للواتساب'),
                           ),
                         ),
                         const SizedBox(width: 8),
                         SizedBox(
                           height: 52,
                           child: OutlinedButton.icon(
-                            onPressed: () async {
-                              await Clipboard.setData(
-                                ClipboardData(text: reportMessage),
-                              );
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('تم نسخ التقرير المجمع كجدول'),
-                                  backgroundColor: AppTheme.successColor,
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.copy_rounded),
-                            label: const Text('نسخ'),
+                            onPressed: () =>
+                                WhatsAppShareHelper.previewAndSavePdf(
+                              context,
+                              filename:
+                                  'warehouse-daily-report-${_dateIso(_selectedDate)}.pdf',
+                              buildPdf: () => DailyReportPdfGenerator.generate(
+                                reportDate: _selectedDate,
+                                dayLogs: dayLogs,
+                                openOrders: openOrders,
+                                includeWorkOrders: _includeWorkOrders,
+                                includeEngagement: _includeEngagement,
+                              ),
+                            ),
+                            icon: const Icon(Icons.visibility_outlined),
+                            label: const Text('معاينة / حفظ'),
                           ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => WhatsAppShareHelper.shareText(
+                              context,
+                              reportMessage,
+                            ),
+                            icon: const Icon(Icons.share_outlined),
+                            label: const Text('مشاركة كنص للواتساب'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            await Clipboard.setData(
+                              ClipboardData(text: reportMessage),
+                            );
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('تم نسخ النص للحافظة'),
+                                backgroundColor: AppTheme.successColor,
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.copy_rounded),
+                          label: const Text('نسخ النص'),
                         ),
                       ],
                     ),
@@ -335,9 +421,9 @@ class _ConsolidatedReportTabState extends ConsumerState<ConsolidatedReportTab> {
             ]) ...[
               _DepartmentReportTableCard(
                 department: dept,
-                rows: _groupLogsForDepartment(dayLogs, dept),
-                rawCount:
-                    dayLogs.where((l) => l.mainCategory == dept).length,
+                deptLogs: dayLogs
+                    .where((l) => l.mainCategory == dept)
+                    .toList(growable: false),
                 numFormat: _numFormat,
               ),
               const SizedBox(height: 10),
@@ -374,15 +460,34 @@ class _DepartmentGroupRow {
 class _DepartmentReportTableCard extends StatelessWidget {
   const _DepartmentReportTableCard({
     required this.department,
-    required this.rows,
-    required this.rawCount,
+    required this.deptLogs,
     required this.numFormat,
   });
 
   final MainCategory department;
-  final List<_DepartmentGroupRow> rows;
-  final int rawCount;
+  final List<WarehouseLog> deptLogs;
   final NumberFormat numFormat;
+
+  List<_SubRowAggregate> _groupSubLogs(List<WarehouseLog> logs) {
+    final map = <String, _SubRowAggregate>{};
+    for (final l in logs) {
+      final key = '${l.movementType.label}|${l.itemName}|${l.unit}';
+      final cur = map[key];
+      if (cur != null) {
+        cur.totalQty += l.quantity;
+        cur.count += 1;
+      } else {
+        map[key] = _SubRowAggregate(
+          movementType: l.movementType.label,
+          itemName: l.itemName,
+          unit: l.unit,
+          totalQty: l.quantity,
+          count: 1,
+        );
+      }
+    }
+    return map.values.toList(growable: false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -392,83 +497,82 @@ class _DepartmentReportTableCard extends StatelessWidget {
             ? const Color(0xFF1D4ED8)
             : const Color(0xFF6D28D9));
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                  ),
+    final subs = <SubCategory>[
+      ...WarehouseHierarchy.subCategoriesFor(department),
+      for (final l in deptLogs)
+        if (!WarehouseHierarchy.subCategoriesFor(department)
+            .contains(l.subCategory))
+          l.subCategory,
+    ];
+    final uniqueSubs = <SubCategory>[];
+    for (final s in subs) {
+      if (!uniqueSubs.contains(s)) uniqueSubs.add(s);
+    }
+
+    final activeSubWidgets = <Widget>[];
+    final emptySubs = <String>[];
+
+    for (final sub in uniqueSubs) {
+      final subLogs =
+          deptLogs.where((l) => l.subCategory == sub).toList(growable: false);
+      if (subLogs.isEmpty) {
+        emptySubs.add(sub.label);
+        continue;
+      }
+      final groupedRows = _groupSubLogs(subLogs);
+      final subTotalQty = subLogs.fold<double>(0, (s, l) => s + l.quantity);
+
+      activeSubWidgets.add(
+        Container(
+          margin: const EdgeInsets.only(top: 10),
+          decoration: BoxDecoration(
+            border: Border.all(color: AppTheme.borderColor),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.06),
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(9)),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'جدول قسم ${department.label}',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(color: color),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '$rawCount حركة',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                      color: color,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'القسم الفرعي: ${sub.label}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                        ),
+                      ),
                     ),
-                  ),
+                    Text(
+                      '${subLogs.length} حركة • إجمالي ${numFormat.format(subTotalQty)}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                        color: color,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            if (rows.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  'لا توجد حركات مسجلة في هذا القسم خلال التاريخ المحدد.',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                ),
-              )
-            else
+              ),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: DataTable(
-                  headingRowHeight: 40,
-                  dataRowMinHeight: 40,
-                  dataRowMaxHeight: 52,
+                  headingRowHeight: 38,
+                  dataRowMinHeight: 38,
+                  dataRowMaxHeight: 50,
                   columnSpacing: 18,
                   headingRowColor: WidgetStatePropertyAll(
-                    color.withValues(alpha: 0.08),
-                  ),
-                  border: TableBorder.all(
-                    color: AppTheme.borderColor,
-                    borderRadius: BorderRadius.circular(8),
+                    color.withValues(alpha: 0.09),
                   ),
                   columns: const [
-                    DataColumn(
-                      label: Text(
-                        'القسم الفرعي',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
                     DataColumn(
                       label: Text(
                         'الحركة',
@@ -502,10 +606,9 @@ class _DepartmentReportTableCard extends StatelessWidget {
                       ),
                     ),
                   ],
-                  rows: rows.map((r) {
+                  rows: groupedRows.map((r) {
                     return DataRow(
                       cells: [
-                        DataCell(Text(r.subCategory)),
                         DataCell(Text(r.movementType)),
                         DataCell(
                           Text(
@@ -529,11 +632,101 @@ class _DepartmentReportTableCard extends StatelessWidget {
                   }).toList(growable: false),
                 ),
               ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'القسم الرئيسي: ${department.label}',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(color: color),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '${deptLogs.length} حركة',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      color: color,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (deptLogs.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 10, bottom: 4),
+                child: Text(
+                  'لا توجد حركات مسجلة في هذا القسم خلال التاريخ المحدد.',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                ),
+              )
+            else ...[
+              ...activeSubWidgets,
+              if (emptySubs.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'أقسام فرعية بدون حركات اليوم: ${emptySubs.join(' • ')}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                ),
+            ],
           ],
         ),
       ),
     );
   }
+}
+
+class _SubRowAggregate {
+  _SubRowAggregate({
+    required this.movementType,
+    required this.itemName,
+    required this.unit,
+    required this.totalQty,
+    required this.count,
+  });
+
+  final String movementType;
+  final String itemName;
+  final String unit;
+  double totalQty;
+  int count;
 }
 
 class _WorkOrdersTableCard extends StatelessWidget {

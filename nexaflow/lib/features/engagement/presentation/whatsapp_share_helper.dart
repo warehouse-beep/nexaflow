@@ -1,10 +1,61 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:printing/printing.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_theme.dart';
 
 abstract final class WhatsAppShareHelper {
+  static Future<void> sharePdfBytes(
+    BuildContext context, {
+    required Uint8List bytes,
+    required String filename,
+  }) async {
+    try {
+      final ok = await Printing.sharePdf(
+        bytes: bytes,
+        filename: filename,
+      );
+      if (!ok && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تعذر فتح نافذة مشاركة ملف PDF على هذا الجهاز.'),
+            backgroundColor: AppTheme.warningColor,
+          ),
+        );
+      }
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('حدث خطأ أثناء مشاركة ملف التقرير PDF.'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+    }
+  }
+
+  static Future<void> previewAndSavePdf(
+    BuildContext context, {
+    required Future<Uint8List> Function() buildPdf,
+    required String filename,
+  }) async {
+    try {
+      await Printing.layoutPdf(
+        name: filename,
+        onLayout: (_) => buildPdf(),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر معاينة أو حفظ ملف PDF حالياً.'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+    }
+  }
+
   static Future<void> shareText(BuildContext context, String text) async {
     final encoded = Uri.encodeComponent(text);
     final waWebUri = Uri.parse('https://wa.me/?text=$encoded');

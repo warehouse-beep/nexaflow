@@ -134,7 +134,7 @@ BEGIN
     SELECT
       COUNT(*) AS logs_cnt,
       COALESCE(SUM(pl.quantity), 0)::numeric(14,2) AS qty_sum,
-      COUNT(*) FILTER (WHERE pl.main_category = 'الإنتاج') AS prod_cnt,
+      COUNT(*) FILTER (WHERE pl.main_category IN ('بستانا', 'الإنتاج')) AS prod_cnt,
       COUNT(*) FILTER (WHERE pl.main_category = 'الشحن') AS ship_cnt,
       COUNT(*) FILTER (WHERE pl.main_category = 'الغير') AS other_cnt,
       COUNT(*) FILTER (WHERE pl.image_url IS NOT NULL AND pl.image_url <> '') AS img_cnt,

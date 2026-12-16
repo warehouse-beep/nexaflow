@@ -578,7 +578,7 @@ class _StepOneMainCategory extends StatelessWidget {
       case MainCategory.shipping:
         return Icons.local_shipping_rounded;
       case MainCategory.production:
-        return Icons.precision_manufacturing_rounded;
+        return Icons.warehouse_rounded;
     }
   }
 

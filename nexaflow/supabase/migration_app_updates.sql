@@ -40,6 +40,8 @@ CREATE POLICY "app_releases_admin_manage"
   WITH CHECK (public.has_role(ARRAY['admin']));
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.app_releases TO authenticated;
+GRANT ALL ON public.app_releases TO service_role;
+GRANT ALL ON public.app_releases TO postgres;
 
 -- تفعيل الإشعار اللحظي عند صدور تحديث جديد
 DO $$

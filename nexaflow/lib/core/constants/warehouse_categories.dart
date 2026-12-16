@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 enum MainCategory {
   other('الغير'),
   shipping('الشحن'),
-  production('الإنتاج');
+  production('بستانا');
 
   const MainCategory(this.label);
   final String label;
 
   static MainCategory fromValue(String value) {
+    if (value == 'الإنتاج') return MainCategory.production;
     return MainCategory.values.firstWhere(
       (e) => e.label == value,
       orElse: () => throw FormatException('قسم رئيسي غير معروف: $value'),
@@ -22,7 +23,10 @@ enum SubCategory {
   exporting('التصدير'),
   manufacturing('التصنيع'),
   packaging('التعبئة'),
-  freezeDrying('التجفيد');
+  freezeDrying('التجفيد'),
+  transfer('التحويل'),
+  purchases('المشتريات'),
+  sales('المبيعات');
 
   const SubCategory(this.label);
   final String label;
@@ -125,6 +129,7 @@ abstract final class WarehouseHierarchy {
         return const [
           SubCategory.loading,
           SubCategory.externalManufacturing,
+          SubCategory.transfer,
         ];
       case MainCategory.shipping:
         return const [
@@ -135,6 +140,9 @@ abstract final class WarehouseHierarchy {
           SubCategory.manufacturing,
           SubCategory.packaging,
           SubCategory.freezeDrying,
+          SubCategory.transfer,
+          SubCategory.purchases,
+          SubCategory.sales,
         ];
     }
   }

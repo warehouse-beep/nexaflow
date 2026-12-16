@@ -304,7 +304,7 @@ class _UserEngagementTabState extends ConsumerState<UserEngagementTab> {
   Future<void> _copyEngagementCsv(List<UserEngagementMetric> users) async {
     final buf = StringBuffer();
     buf.writeln(
-      '"الموظف","الكود","الدور","الحركات المسجلة","إجمالي الكميات","الزيارات","مشاهدات الشاشات","أيام النشاط","إنتاج","شحن","الغير","نسبة الصور %","آخر تفاعل"',
+      '"الموظف","الكود","الدور","الحركات المسجلة","إجمالي الكميات","الزيارات","مشاهدات الشاشات","أيام النشاط","${MainCategory.production.label}","${MainCategory.shipping.label}","${MainCategory.other.label}","نسبة الصور %","آخر تفاعل"',
     );
     for (final u in users) {
       final lastAct = u.lastActivityAt != null
@@ -942,7 +942,7 @@ class _UserEngagementTabState extends ConsumerState<UserEngagementTab> {
                             if (u.logsCount > 0) ...[
                               const SizedBox(height: 8),
                               Text(
-                                'توزيع الأقسام: الإنتاج (${u.productionLogs}) • الشحن (${u.shippingLogs}) • الغير (${u.otherLogs})',
+                                'توزيع الأقسام: ${MainCategory.production.label} (${u.productionLogs}) • ${MainCategory.shipping.label} (${u.shippingLogs}) • ${MainCategory.other.label} (${u.otherLogs})',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: Color(0xFF475569),

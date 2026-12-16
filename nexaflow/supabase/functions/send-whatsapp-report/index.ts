@@ -280,7 +280,7 @@ Deno.serve(async (req) => {
     lines.push(`📦 إجمالي الحركات: *${logs.length}*`);
     lines.push("━━━━━━━━━━━━━━━━━━");
 
-    const departments = ["الإنتاج", "الشحن", "الغير"];
+    const departments = ["بستانا", "الشحن", "الغير"];
     for (const dept of departments) {
       const deptLogs = logs.filter((l) => l.main_category === dept);
       lines.push(`\n🔹 *قسم ${dept}* (${deptLogs.length} حركة)`);
