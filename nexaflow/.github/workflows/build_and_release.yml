@@ -232,8 +232,26 @@ jobs:
             --dart-define=GITHUB_REPO="${{ github.repository }}"
 
           mkdir -p dist_release
-          cp build/app/outputs/flutter-apk/app-release.apk "dist_release/warehouse-ops-v${{ needs.prepare.outputs.version_name }}.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "dist_release/warehouse-ops-latest.apk"
+          APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
+          cp "$APK_PATH" "dist_release/warehouse-ops-v${{ needs.prepare.outputs.version_name }}.apk"
+
+          APK_SIZE=$(stat -c%s "$APK_PATH")
+          echo "Universal APK size: ${APK_SIZE} bytes"
+          if [ "$APK_SIZE" -le 49000000 ]; then
+            cp "$APK_PATH" "dist_release/warehouse-ops-latest.apk"
+          else
+            echo "Universal APK exceeds 49MB Supabase Free limit; building split-per-abi for OTA..."
+            flutter build apk --release --split-per-abi \
+              --build-name="${{ needs.prepare.outputs.version_name }}" \
+              --build-number="${{ needs.prepare.outputs.build_number }}" \
+              --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
+              --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}" \
+              --dart-define=APP_VERSION="${{ needs.prepare.outputs.version_name }}" \
+              --dart-define=APP_BUILD_NUMBER="${{ needs.prepare.outputs.build_number }}" \
+              --dart-define=GITHUB_REPO="${{ github.repository }}"
+            cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist_release/warehouse-ops-latest.apk"
+            cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist_release/warehouse-ops-arm64-v${{ needs.prepare.outputs.version_name }}.apk"
+          fi
 
       - name: Upload Android APKs artifact
         uses: actions/upload-artifact@v4
@@ -386,27 +404,45 @@ jobs:
 
           BASE_URL="${SUPABASE_URL%/}"
 
-          curl -fsSL -X POST \
+          # Ensure public bucket app_releases exists (no-op if already created by SQL migration)
+          curl -sS -o /dev/null -X POST "${BASE_URL}/storage/v1/bucket" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{"id":"app_releases","name":"app_releases","public":true}' || true
+
+          APK_PUBLIC_URL="https://github.com/${GITHUB_REPO}/releases/download/v${VERSION_NAME}/warehouse-ops-latest.apk"
+          APK_RESP=$(curl -sS -w "\n%{http_code}" -X POST \
             "${BASE_URL}/storage/v1/object/app_releases/warehouse-ops-latest.apk" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "x-upsert: true" \
             -H "Content-Type: application/vnd.android.package-archive" \
-            --data-binary "@release_assets/warehouse-ops-latest.apk"
-
-          APK_PUBLIC_URL="${BASE_URL}/storage/v1/object/public/app_releases/warehouse-ops-latest.apk?v=${BUILD_NUMBER}"
+            --data-binary "@release_assets/warehouse-ops-latest.apk" || true)
+          APK_CODE=$(printf "%s" "$APK_RESP" | tail -n1)
+          APK_BODY=$(printf "%s" "$APK_RESP" | sed '$d')
+          if [ "${APK_CODE:-0}" -ge 200 ] && [ "${APK_CODE:-0}" -lt 300 ]; then
+            APK_PUBLIC_URL="${BASE_URL}/storage/v1/object/public/app_releases/warehouse-ops-latest.apk?v=${BUILD_NUMBER}"
+            echo "Uploaded APK to Supabase Storage ($APK_CODE)"
+          else
+            echo "::warning::فشل رفع APK إلى Supabase Storage (HTTP ${APK_CODE:-0}): $APK_BODY — سيتم استخدام رابط GitHub Release."
+          fi
 
           WINDOWS_PUBLIC_URL="https://github.com/${GITHUB_REPO}/releases/download/v${VERSION_NAME}/warehouse-ops-windows-latest.zip"
-          if curl -fsSL -X POST \
+          WIN_RESP=$(curl -sS -w "\n%{http_code}" -X POST \
             "${BASE_URL}/storage/v1/object/app_releases/warehouse-ops-windows-latest.zip" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "x-upsert: true" \
             -H "Content-Type: application/zip" \
-            --data-binary "@release_assets/warehouse-ops-windows-latest.zip"; then
+            --data-binary "@release_assets/warehouse-ops-windows-latest.zip" || true)
+          WIN_CODE=$(printf "%s" "$WIN_RESP" | tail -n1)
+          WIN_BODY=$(printf "%s" "$WIN_RESP" | sed '$d')
+          if [ "${WIN_CODE:-0}" -ge 200 ] && [ "${WIN_CODE:-0}" -lt 300 ]; then
             WINDOWS_PUBLIC_URL="${BASE_URL}/storage/v1/object/public/app_releases/warehouse-ops-windows-latest.zip?v=${BUILD_NUMBER}"
+            echo "Uploaded Windows ZIP to Supabase Storage ($WIN_CODE)"
           else
-            echo "::warning::تعذر رفع نسخة الويندوز إلى Supabase Storage (ربما تجاوزت الحد الأقصى للملف)، سيتم استخدام رابط GitHub Release."
+            echo "::warning::تعذر رفع نسخة الويندوز إلى Supabase Storage (HTTP ${WIN_CODE:-0}): $WIN_BODY — سيتم استخدام رابط GitHub Release."
           fi
 
           export APK_PUBLIC_URL
@@ -414,7 +450,7 @@ jobs:
           export BASE_URL
 
           python3 - <<'PYEOF'
-          import json, os, subprocess, urllib.request
+          import json, os, subprocess, sys, urllib.error, urllib.request
 
           notes = os.environ.get("INPUT_NOTES", "").strip()
           if not notes:
@@ -430,19 +466,33 @@ jobs:
               "is_mandatory": os.environ.get("IS_MANDATORY", "false").lower() == "true",
           }
 
-          req = urllib.request.Request(
-              f"{os.environ['BASE_URL']}/rest/v1/app_releases",
-              data=json.dumps(payload).encode("utf-8"),
-              headers={
-                  "Authorization": f"Bearer {os.environ['SUPABASE_SERVICE_ROLE_KEY']}",
-                  "apikey": os.environ["SUPABASE_SERVICE_ROLE_KEY"],
-                  "Content-Type": "application/json",
-                  "Prefer": "return=minimal",
-              },
-              method="POST",
-          )
-          with urllib.request.urlopen(req) as resp:
-              print("Published app_releases status:", resp.status)
+          def post_release(body_dict):
+              req = urllib.request.Request(
+                  f"{os.environ['BASE_URL']}/rest/v1/app_releases",
+                  data=json.dumps(body_dict).encode("utf-8"),
+                  headers={
+                      "Authorization": f"Bearer {os.environ['SUPABASE_SERVICE_ROLE_KEY']}",
+                      "apikey": os.environ["SUPABASE_SERVICE_ROLE_KEY"],
+                      "Content-Type": "application/json",
+                      "Prefer": "return=minimal",
+                  },
+                  method="POST",
+              )
+              with urllib.request.urlopen(req) as resp:
+                  print("Published app_releases status:", resp.status)
+
+          try:
+              post_release(payload)
+          except urllib.error.HTTPError as e:
+              err_body = e.read().decode("utf-8", errors="replace")
+              print(f"app_releases HTTP {e.code}: {err_body}")
+              if "windows_url" in err_body:
+                  print("::warning::عمود windows_url غير موجود بعد في جدول app_releases — يرجى تشغيل migration_app_updates.sql. سيتم النشر مؤقتاً بدونه.")
+                  payload.pop("windows_url", None)
+                  post_release(payload)
+              else:
+                  print("::error::تأكد من تنفيذ ملف nexaflow/supabase/migration_app_updates.sql في Supabase SQL Editor.")
+                  sys.exit(1)
           PYEOF
 
   deploy_pages:
