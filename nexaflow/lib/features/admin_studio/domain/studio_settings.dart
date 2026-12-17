@@ -134,13 +134,16 @@ class StudioConfig {
   const StudioConfig({
     required this.builtInFields,
     required this.units,
+    this.warehouses = AppConstants.defaultWarehouses,
   });
 
   final BuiltInFieldsConfig builtInFields;
   final List<String> units;
+  final List<String> warehouses;
 
   static const StudioConfig defaults = StudioConfig(
     builtInFields: BuiltInFieldsConfig.defaults,
     units: AppConstants.commonUnits,
+    warehouses: AppConstants.defaultWarehouses,
   );
 }

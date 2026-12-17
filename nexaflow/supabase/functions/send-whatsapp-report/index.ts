@@ -77,6 +77,8 @@ interface LogRow {
   main_category: string;
   sub_category: string;
   movement_type: string;
+  from_warehouse: string | null;
+  to_warehouse: string | null;
   quantity: number;
   unit: string;
   created_by: string;
@@ -265,7 +267,7 @@ Deno.serve(async (req) => {
     const { data: logsData, error: logsErr } = await adminClient
       .from("warehouse_logs")
       .select(
-        "main_category, sub_category, movement_type, quantity, unit, created_by, items(name, sku_barcode), profiles(full_name, employee_code)"
+        "main_category, sub_category, movement_type, from_warehouse, to_warehouse, quantity, unit, created_by, items(name, sku_barcode), profiles(full_name, employee_code)"
       )
       .gte("created_at", startUtc)
       .lte("created_at", endUtc)
@@ -294,7 +296,12 @@ Deno.serve(async (req) => {
         { sub: string; mov: string; item: string; unit: string; qty: number; count: number }
       >();
       for (const l of deptLogs) {
-        const itemName = l.items?.name ?? "صنف";
+        const baseName = l.items?.name ?? "صنف";
+        const route =
+          l.from_warehouse && l.to_warehouse
+            ? ` (من ${l.from_warehouse} إلى ${l.to_warehouse})`
+            : "";
+        const itemName = `${baseName}${route}`;
         const key = `${l.sub_category}|${l.movement_type}|${itemName}|${l.unit}`;
         const existing = grouped.get(key);
         if (existing) {

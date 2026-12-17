@@ -183,6 +183,41 @@ class WarehouseLogCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (log.fromWarehouse != null && log.toWarehouse != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0F9FF),
+                  border: Border.all(color: const Color(0xFFBAE6FD)),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.swap_horiz_rounded,
+                      size: 16,
+                      color: Color(0xFF0284C7),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'محوّل من: ${log.fromWarehouse}  ←  إلى: ${log.toWarehouse}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0369A1),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (log.batchNumber != null ||
                 log.referenceNo != null ||
                 (log.notes != null && log.notes!.isNotEmpty)) ...[

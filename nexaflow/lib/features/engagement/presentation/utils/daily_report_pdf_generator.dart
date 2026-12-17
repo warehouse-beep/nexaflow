@@ -442,7 +442,11 @@ abstract final class DailyReportPdfGenerator {
   static List<PdfSubCategoryRow> _groupLogsByItem(List<WarehouseLog> logs) {
     final map = <String, PdfSubCategoryRow>{};
     for (final l in logs) {
-      final key = '${l.movementType.label}|${l.itemName}|${l.unit}';
+      final transferRoute = (l.fromWarehouse != null && l.toWarehouse != null)
+          ? ' (من ${l.fromWarehouse} إلى ${l.toWarehouse})'
+          : '';
+      final itemDisplay = '${l.itemName}$transferRoute';
+      final key = '${l.movementType.label}|$itemDisplay|${l.unit}';
       final cur = map[key];
       if (cur != null) {
         cur.totalQty += l.quantity;
@@ -450,7 +454,7 @@ abstract final class DailyReportPdfGenerator {
       } else {
         map[key] = PdfSubCategoryRow(
           movementType: l.movementType.label,
-          itemName: l.itemName,
+          itemName: itemDisplay,
           unit: l.unit,
           totalQty: l.quantity,
           count: 1,

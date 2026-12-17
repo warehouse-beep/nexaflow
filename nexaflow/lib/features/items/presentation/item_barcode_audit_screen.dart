@@ -11,7 +11,7 @@ import '../../../core/widgets/empty_state_view.dart';
 import '../../../core/utils/date_formatter.dart';
 import '../../activity_feed/domain/warehouse_log.dart';
 import '../../activity_feed/presentation/activity_feed_providers.dart';
-import '../items_providers.dart';
+import 'items_providers.dart';
 
 class ItemBarcodeAuditScreen extends ConsumerStatefulWidget {
   const ItemBarcodeAuditScreen({super.key, this.initialBarcode});
@@ -57,7 +57,7 @@ class _ItemBarcodeAuditScreenState
   @override
   Widget build(BuildContext context) {
     final logsAsync = ref.watch(activityFeedStreamProvider);
-    final itemsAsync = ref.watch(itemsListProvider);
+    final itemsAsync = ref.watch(allItemsProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -141,16 +141,14 @@ class _ItemBarcodeAuditScreenState
 
                 final query = _currentBarcode.toLowerCase();
 
-                // Find matching items
                 final matchedItems = itemsAsync.valueOrNull?.where((it) {
                       return it.skuBarcode.toLowerCase().contains(query) ||
                           it.name.toLowerCase().contains(query);
                     }).toList(growable: false) ??
                     [];
 
-                // Find matching logs
                 final matchedLogs = allLogs.where((l) {
-                      return l.skuBarcode.toLowerCase().contains(query) ||
+                      return l.itemSku.toLowerCase().contains(query) ||
                           l.itemName.toLowerCase().contains(query);
                     }).toList(growable: false)
                   ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -164,26 +162,25 @@ class _ItemBarcodeAuditScreenState
                   );
                 }
 
-                // Group matched logs by SubCategory
                 final subCategoryMap = <SubCategory, List<WarehouseLog>>{};
                 for (final log in matchedLogs) {
                   subCategoryMap.putIfAbsent(log.subCategory, () => []).add(log);
                 }
 
-                // Calculate total quantity by movement type across all matched logs
                 double totalReceive = 0;
                 double totalIssue = 0;
                 double totalTransfer = 0;
                 double totalGeneral = 0;
                 for (final log in matchedLogs) {
-                  if (log.movementType == MovementType.receive) {
-                    totalReceive += log.quantity;
-                  } else if (log.movementType == MovementType.issue) {
-                    totalIssue += log.quantity;
-                  } else if (log.movementType == MovementType.transfer) {
-                    totalTransfer += log.quantity;
-                  } else {
-                    totalGeneral += log.quantity;
+                  switch (log.movementType) {
+                    case MovementType.receive:
+                      totalReceive += log.quantity;
+                    case MovementType.issue:
+                      totalIssue += log.quantity;
+                    case MovementType.transfer:
+                      totalTransfer += log.quantity;
+                    case MovementType.general:
+                      totalGeneral += log.quantity;
                   }
                 }
                 final netBalance = totalReceive - totalIssue;
@@ -191,7 +188,6 @@ class _ItemBarcodeAuditScreenState
                 return ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    // Item summary cards if found in items catalog
                     if (matchedItems.isNotEmpty) ...[
                       const Text(
                         'الأصناف المطابقة في الدليل:',
@@ -208,8 +204,10 @@ class _ItemBarcodeAuditScreenState
                             padding: const EdgeInsets.all(12),
                             child: Row(
                               children: [
-                                const Icon(Icons.inventory_2_rounded,
-                                    color: AppTheme.primaryColor),
+                                const Icon(
+                                  Icons.inventory_2_rounded,
+                                  color: AppTheme.primaryColor,
+                                ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
@@ -241,7 +239,6 @@ class _ItemBarcodeAuditScreenState
                       const SizedBox(height: 12),
                     ],
 
-                    // Overall Summary Cards (استلام، صرف، تحويل، صافي الرصيد)
                     const Text(
                       'الكروت الإجمالية للصنف:',
                       style: TextStyle(
@@ -276,7 +273,7 @@ class _ItemBarcodeAuditScreenState
                       children: [
                         Expanded(
                           child: _SummaryCard(
-                            title: 'إجمالي التحويل',
+                            title: 'الكمية المحولة',
                             value: _numFormat.format(totalTransfer),
                             color: const Color(0xFF0284C7),
                             icon: Icons.swap_horiz_rounded,
@@ -293,9 +290,17 @@ class _ItemBarcodeAuditScreenState
                         ),
                       ],
                     ),
+                    if (totalGeneral > 0) ...[
+                      const SizedBox(height: 8),
+                      _SummaryCard(
+                        title: 'إجمالي الحركات العامة (شحن / تصنيع خارجي / تحميلات)',
+                        value: _numFormat.format(totalGeneral),
+                        color: const Color(0xFF6D28D9),
+                        icon: Icons.local_shipping_outlined,
+                      ),
+                    ],
                     const SizedBox(height: 16),
 
-                    // Sub-category Breakdown Cards
                     Text(
                       'الحركات مقسمة حسب الأقسام الفرعية (${matchedLogs.length} حركة إجمالية):',
                       style: const TextStyle(
@@ -452,6 +457,7 @@ class _SubCategoryAuditCard extends StatelessWidget {
                 mainCategory: log.mainCategory,
                 movementType: log.movementType,
               );
+              final notes = log.notes;
 
               return ListTile(
                 dense: true,
@@ -467,7 +473,7 @@ class _SubCategoryAuditCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
-                        log.movementType.label,
+                        '${log.mainCategory.label} • ${log.movementType.label}',
                         style: TextStyle(
                           color: badgeColor,
                           fontWeight: FontWeight.bold,
@@ -493,9 +499,21 @@ class _SubCategoryAuditCard extends StatelessWidget {
                 ),
                 subtitle: Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (log.fromWarehouse != null && log.toWarehouse != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Text(
+                            'محوّل من: ${log.fromWarehouse}  ←  إلى: ${log.toWarehouse}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF0369A1),
+                            ),
+                          ),
+                        ),
                       Text(
                         'بواسطة: ${log.createdByName} (${AppDateFormatter.formatFull(log.createdAt)})',
                         style: const TextStyle(
@@ -503,16 +521,14 @@ class _SubCategoryAuditCard extends StatelessWidget {
                           color: Color(0xFF64748B),
                         ),
                       ),
-                      if (log.notes.isNotEmpty)
-                        Expanded(
-                          child: Text(
-                            ' - ${log.notes}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              color: Color(0xFF475569),
-                            ),
+                      if (notes != null && notes.isNotEmpty)
+                        Text(
+                          'ملاحظة: $notes',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: Color(0xFF475569),
                           ),
                         ),
                     ],

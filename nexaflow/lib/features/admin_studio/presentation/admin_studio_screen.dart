@@ -95,10 +95,12 @@ class _FieldsStudioTabState extends ConsumerState<_FieldsStudioTab> {
   SubCategory? _subDepartmentFilter;
   MovementType? _movementFilter;
   final TextEditingController _newUnitController = TextEditingController();
+  final TextEditingController _newWarehouseController = TextEditingController();
 
   @override
   void dispose() {
     _newUnitController.dispose();
+    _newWarehouseController.dispose();
     super.dispose();
   }
 
@@ -211,6 +213,29 @@ class _FieldsStudioTabState extends ConsumerState<_FieldsStudioTab> {
     }
   }
 
+  Future<void> _saveWarehouses(List<String> warehouses) async {
+    try {
+      await ref
+          .read(adminStudioRepositoryProvider)
+          .saveWarehousesList(warehouses);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم تحديث قائمة المخازن بنجاح'),
+          backgroundColor: AppTheme.successColor,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(SupabaseErrorMapper.map(error).message),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+    }
+  }
+
   List<MovementType> _movementsForFilter() {
     if (_departmentFilter == null) return const [];
     if (_subDepartmentFilter != null) {
@@ -221,10 +246,15 @@ class _FieldsStudioTabState extends ConsumerState<_FieldsStudioTab> {
     }
     switch (_departmentFilter!) {
       case MainCategory.other:
+        return const [MovementType.general, MovementType.transfer];
       case MainCategory.shipping:
         return const [MovementType.general];
       case MainCategory.production:
-        return const [MovementType.issue, MovementType.receive];
+        return const [
+          MovementType.issue,
+          MovementType.receive,
+          MovementType.transfer,
+        ];
     }
   }
 
@@ -673,6 +703,74 @@ class _FieldsStudioTabState extends ConsumerState<_FieldsStudioTab> {
                                   .where((item) => item != u)
                                   .toList(growable: false);
                               _saveUnits(updated);
+                            },
+                    );
+                  }).toList(growable: false),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 24),
+        Text(
+          'المخازن المعتمدة (للتحويلات)',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _newWarehouseController,
+                        decoration: const InputDecoration(
+                          labelText: 'أضف مخزن جديد (مثال: مخزن التصدير / الثلاجة 3)',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      height: 52,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(84, 52),
+                        ),
+                        onPressed: () {
+                          final val = _newWarehouseController.text.trim();
+                          if (val.isEmpty ||
+                              studioConfig.warehouses.contains(val)) {
+                            return;
+                          }
+                          final updated = [...studioConfig.warehouses, val];
+                          _newWarehouseController.clear();
+                          _saveWarehouses(updated);
+                        },
+                        child: const Text('إضافة'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: studioConfig.warehouses.map((w) {
+                    return Chip(
+                      avatar: const Icon(Icons.warehouse_outlined, size: 18),
+                      label: Text(w),
+                      onDeleted: studioConfig.warehouses.length <= 2
+                          ? null
+                          : () {
+                              final updated = studioConfig.warehouses
+                                  .where((item) => item != w)
+                                  .toList(growable: false);
+                              _saveWarehouses(updated);
                             },
                     );
                   }).toList(growable: false),

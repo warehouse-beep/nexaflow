@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -352,6 +350,99 @@ class _AddTaskWizardScreenState extends ConsumerState<AddTaskWizardScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          if (state.isTransfer) ...[
+            Card(
+              color: const Color(0xFFF0F9FF),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(
+                          Icons.swap_horiz_rounded,
+                          color: Color(0xFF0284C7),
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          'تفاصيل التحويل بين المخازن',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                            color: Color(0xFF0369A1),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: studioConfig.warehouses.contains(state.fromWarehouse)
+                          ? state.fromWarehouse
+                          : null,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'محوّل من *',
+                        prefixIcon: Icon(Icons.outbox_rounded),
+                        filled: true,
+                        fillColor: Colors.white,
+                      ),
+                      items: studioConfig.warehouses
+                          .map(
+                            (w) => DropdownMenuItem(
+                              value: w,
+                              child: Text(w),
+                            ),
+                          )
+                          .toList(growable: false),
+                      onChanged: controller.selectFromWarehouse,
+                      validator: (v) {
+                        if (state.isTransfer &&
+                            (v == null || v.trim().isEmpty)) {
+                          return 'اختر المخزن المحوّل منه';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: studioConfig.warehouses.contains(state.toWarehouse)
+                          ? state.toWarehouse
+                          : null,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'محوّل إلى *',
+                        prefixIcon: Icon(Icons.move_to_inbox_rounded),
+                        filled: true,
+                        fillColor: Colors.white,
+                      ),
+                      items: studioConfig.warehouses
+                          .map(
+                            (w) => DropdownMenuItem(
+                              value: w,
+                              child: Text(w),
+                            ),
+                          )
+                          .toList(growable: false),
+                      onChanged: controller.selectToWarehouse,
+                      validator: (v) {
+                        if (state.isTransfer) {
+                          if (v == null || v.trim().isEmpty) {
+                            return 'اختر المخزن المحوّل إليه';
+                          }
+                          if (v == state.fromWarehouse) {
+                            return 'يجب اختيار مخزن مختلف عن «محوّل من»';
+                          }
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Row(
             children: [
               Expanded(
@@ -360,9 +451,9 @@ class _AddTaskWizardScreenState extends ConsumerState<AddTaskWizardScreen> {
                   controller: _qtyController,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'الكمية',
-                    prefixIcon: Icon(Icons.numbers_rounded),
+                  decoration: InputDecoration(
+                    labelText: state.isTransfer ? 'كمية التحويل' : 'الكمية',
+                    prefixIcon: const Icon(Icons.numbers_rounded),
                   ),
                   validator: (v) {
                     final parsed = double.tryParse(v?.trim() ?? '');

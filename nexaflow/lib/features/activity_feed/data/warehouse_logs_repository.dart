@@ -90,6 +90,8 @@ class WarehouseLogsRepository {
     String? workOrderId,
     String? batchNumber,
     String? referenceNo,
+    String? fromWarehouse,
+    String? toWarehouse,
     String? notes,
     Map<String, dynamic> customData = const {},
     XFile? imageFile,
@@ -109,6 +111,18 @@ class WarehouseLogsRepository {
       throw const AppException(
         'نوع الحركة غير متوافق مع القسم الرئيسي والفرعي المختارين.',
       );
+    }
+
+    final isTransfer = subCategory == SubCategory.transfer;
+    final normFrom = fromWarehouse?.trim();
+    final normTo = toWarehouse?.trim();
+    if (isTransfer) {
+      if (normFrom == null || normFrom.isEmpty || normTo == null || normTo.isEmpty) {
+        throw const AppException('يرجى تحديد مخزن التحويل منه ومخزن التحويل إليه.');
+      }
+      if (normFrom == normTo) {
+        throw const AppException('لا يمكن أن يكون «محوّل من» و«محوّل إلى» نفس المخزن.');
+      }
     }
 
     final normalizedWorkOrderId =
@@ -154,6 +168,8 @@ class WarehouseLogsRepository {
                 batchNumber?.trim().isEmpty == true ? null : batchNumber?.trim(),
             'reference_no':
                 referenceNo?.trim().isEmpty == true ? null : referenceNo?.trim(),
+            'from_warehouse': isTransfer ? normFrom : null,
+            'to_warehouse': isTransfer ? normTo : null,
             'notes': notes?.trim().isEmpty == true ? null : notes?.trim(),
             'custom_data': customData,
             'image_url': uploadedImageUrl,
@@ -185,6 +201,8 @@ class WarehouseLogsRepository {
     String? workOrderId,
     String? batchNumber,
     String? referenceNo,
+    String? fromWarehouse,
+    String? toWarehouse,
     String? notes,
     Map<String, dynamic> customData = const {},
     DateTime? createdAt,
@@ -207,6 +225,18 @@ class WarehouseLogsRepository {
       throw const AppException(
         'نوع الحركة غير متوافق مع القسم الرئيسي والفرعي المختارين.',
       );
+    }
+
+    final isTransfer = subCategory == SubCategory.transfer;
+    final normFrom = fromWarehouse?.trim();
+    final normTo = toWarehouse?.trim();
+    if (isTransfer) {
+      if (normFrom == null || normFrom.isEmpty || normTo == null || normTo.isEmpty) {
+        throw const AppException('يرجى تحديد مخزن التحويل منه ومخزن التحويل إليه.');
+      }
+      if (normFrom == normTo) {
+        throw const AppException('لا يمكن أن يكون «محوّل من» و«محوّل إلى» نفس المخزن.');
+      }
     }
 
     final normalizedWorkOrderId =
@@ -252,6 +282,8 @@ class WarehouseLogsRepository {
                 batchNumber?.trim().isEmpty == true ? null : batchNumber?.trim(),
             'reference_no':
                 referenceNo?.trim().isEmpty == true ? null : referenceNo?.trim(),
+            'from_warehouse': isTransfer ? normFrom : null,
+            'to_warehouse': isTransfer ? normTo : null,
             'notes': notes?.trim().isEmpty == true ? null : notes?.trim(),
             'custom_data': customData,
             'image_url': finalImageUrl,

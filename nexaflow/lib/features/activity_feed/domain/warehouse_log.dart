@@ -16,6 +16,8 @@ class WarehouseLog {
     required this.unit,
     this.batchNumber,
     this.referenceNo,
+    this.fromWarehouse,
+    this.toWarehouse,
     this.notes,
     this.customData = const {},
     this.imageUrl,
@@ -41,6 +43,8 @@ class WarehouseLog {
   final String unit;
   final String? batchNumber;
   final String? referenceNo;
+  final String? fromWarehouse;
+  final String? toWarehouse;
   final String? notes;
   final Map<String, dynamic> customData;
   final String? imageUrl;
@@ -76,6 +80,8 @@ class WarehouseLog {
       unit: json['unit'] as String,
       batchNumber: json['batch_number'] as String?,
       referenceNo: json['reference_no'] as String?,
+      fromWarehouse: json['from_warehouse'] as String?,
+      toWarehouse: json['to_warehouse'] as String?,
       notes: json['notes'] as String?,
       customData: rawCustom is Map
           ? Map<String, dynamic>.from(rawCustom)

@@ -129,7 +129,7 @@ CREATE TABLE IF NOT EXISTS public.custom_fields (
     applies_to_sub_category IS NULL OR applies_to_sub_category IN ('تحميلات', 'تصنيع', 'التصدير', 'التصنيع', 'التعبئة', 'التجفيد', 'التحويل', 'المشتريات', 'المبيعات')
   ),
   applies_to_movement_type text CHECK (
-    applies_to_movement_type IS NULL OR applies_to_movement_type IN ('صرف', 'استلام', 'عام')
+    applies_to_movement_type IS NULL OR applies_to_movement_type IN ('صرف', 'استلام', 'تحويل', 'عام')
   ),
   placeholder text,
   sort_order integer NOT NULL DEFAULT 0,
@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS public.custom_fields (
 
 ALTER TABLE public.custom_fields
   ADD COLUMN IF NOT EXISTS applies_to_movement_type text CHECK (
-    applies_to_movement_type IS NULL OR applies_to_movement_type IN ('صرف', 'استلام', 'عام')
+    applies_to_movement_type IS NULL OR applies_to_movement_type IN ('صرف', 'استلام', 'تحويل', 'عام')
   );
 
 DROP TRIGGER IF EXISTS trg_custom_fields_updated_at ON public.custom_fields;
@@ -177,6 +177,10 @@ VALUES
   (
     'measurement_units',
     '["كرتونة", "كجم", "باليت", "قطعة", "طن", "شكارة"]'::jsonb
+  ),
+  (
+    'warehouses_list',
+    '["المخزن الرئيسي", "مخزن الخامات", "مخزن التام", "الثلاجة 1", "الثلاجة 2", "مخزن التعبئة", "مخزن التصدير"]'::jsonb
   )
 ON CONFLICT (key) DO NOTHING;
 

@@ -106,8 +106,12 @@ class _ConsolidatedReportTabState extends ConsumerState<ConsolidatedReportTab> {
   ) {
     final map = <String, _DepartmentGroupRow>{};
     for (final l in logs.where((e) => e.mainCategory == dept)) {
+      final route = (l.fromWarehouse != null && l.toWarehouse != null)
+          ? ' (من ${l.fromWarehouse} إلى ${l.toWarehouse})'
+          : '';
+      final itemDisplay = '${l.itemName}$route';
       final key =
-          '${l.subCategory.label}|${l.movementType.label}|${l.itemName}|${l.unit}';
+          '${l.subCategory.label}|${l.movementType.label}|$itemDisplay|${l.unit}';
       final cur = map[key];
       if (cur != null) {
         cur.totalQty += l.quantity;
@@ -116,7 +120,7 @@ class _ConsolidatedReportTabState extends ConsumerState<ConsolidatedReportTab> {
         map[key] = _DepartmentGroupRow(
           subCategory: l.subCategory.label,
           movementType: l.movementType.label,
-          itemName: l.itemName,
+          itemName: itemDisplay,
           unit: l.unit,
           totalQty: l.quantity,
           count: 1,
@@ -471,7 +475,11 @@ class _DepartmentReportTableCard extends StatelessWidget {
   List<_SubRowAggregate> _groupSubLogs(List<WarehouseLog> logs) {
     final map = <String, _SubRowAggregate>{};
     for (final l in logs) {
-      final key = '${l.movementType.label}|${l.itemName}|${l.unit}';
+      final route = (l.fromWarehouse != null && l.toWarehouse != null)
+          ? ' (من ${l.fromWarehouse} إلى ${l.toWarehouse})'
+          : '';
+      final itemDisplay = '${l.itemName}$route';
+      final key = '${l.movementType.label}|$itemDisplay|${l.unit}';
       final cur = map[key];
       if (cur != null) {
         cur.totalQty += l.quantity;
@@ -479,7 +487,7 @@ class _DepartmentReportTableCard extends StatelessWidget {
       } else {
         map[key] = _SubRowAggregate(
           movementType: l.movementType.label,
-          itemName: l.itemName,
+          itemName: itemDisplay,
           unit: l.unit,
           totalQty: l.quantity,
           count: 1,

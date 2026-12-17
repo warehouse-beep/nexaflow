@@ -15,6 +15,8 @@ class AddTaskWizardState {
     this.movementType,
     this.selectedItem,
     this.workOrderId,
+    this.fromWarehouse,
+    this.toWarehouse,
     this.imageFile,
     this.isSubmitting = false,
   });
@@ -25,8 +27,12 @@ class AddTaskWizardState {
   final MovementType? movementType;
   final WarehouseItem? selectedItem;
   final String? workOrderId;
+  final String? fromWarehouse;
+  final String? toWarehouse;
   final XFile? imageFile;
   final bool isSubmitting;
+
+  bool get isTransfer => subCategory == SubCategory.transfer;
 
   bool get supportsWorkOrder =>
       mainCategory != null &&
@@ -45,6 +51,10 @@ class AddTaskWizardState {
     bool clearSelectedItem = false,
     String? workOrderId,
     bool clearWorkOrderId = false,
+    String? fromWarehouse,
+    bool clearFromWarehouse = false,
+    String? toWarehouse,
+    bool clearToWarehouse = false,
     XFile? imageFile,
     bool clearImageFile = false,
     bool? isSubmitting,
@@ -59,6 +69,10 @@ class AddTaskWizardState {
       selectedItem:
           clearSelectedItem ? null : (selectedItem ?? this.selectedItem),
       workOrderId: clearWorkOrderId ? null : (workOrderId ?? this.workOrderId),
+      fromWarehouse:
+          clearFromWarehouse ? null : (fromWarehouse ?? this.fromWarehouse),
+      toWarehouse:
+          clearToWarehouse ? null : (toWarehouse ?? this.toWarehouse),
       imageFile: clearImageFile ? null : (imageFile ?? this.imageFile),
       isSubmitting: isSubmitting ?? this.isSubmitting,
     );
@@ -120,6 +134,8 @@ class AddTaskWizardController extends StateNotifier<AddTaskWizardState> {
       movementType: autoMov.length == 1 ? autoMov.first : null,
       clearMovementType: autoMov.length != 1,
       clearWorkOrderId: true,
+      clearFromWarehouse: true,
+      clearToWarehouse: true,
       currentStep: autoSub != null && autoMov.length == 1 ? 2 : 1,
     );
   }
@@ -134,6 +150,8 @@ class AddTaskWizardController extends StateNotifier<AddTaskWizardState> {
       movementType: movs.length == 1 ? movs.first : null,
       clearMovementType: movs.length != 1,
       clearWorkOrderId: true,
+      clearFromWarehouse: sub != SubCategory.transfer,
+      clearToWarehouse: sub != SubCategory.transfer,
       currentStep: movs.length == 1 ? 2 : 1,
     );
   }
@@ -157,6 +175,20 @@ class AddTaskWizardController extends StateNotifier<AddTaskWizardState> {
     state = state.copyWith(
       workOrderId: workOrderId,
       clearWorkOrderId: workOrderId == null,
+    );
+  }
+
+  void selectFromWarehouse(String? warehouse) {
+    state = state.copyWith(
+      fromWarehouse: warehouse,
+      clearFromWarehouse: warehouse == null,
+    );
+  }
+
+  void selectToWarehouse(String? warehouse) {
+    state = state.copyWith(
+      toWarehouse: warehouse,
+      clearToWarehouse: warehouse == null,
     );
   }
 
@@ -186,6 +218,17 @@ class AddTaskWizardController extends StateNotifier<AddTaskWizardState> {
     if (item == null) {
       throw const AppException('يرجى اختيار الصنف أو مسح الباركود.');
     }
+    if (sub == SubCategory.transfer) {
+      if (state.fromWarehouse == null ||
+          state.fromWarehouse!.trim().isEmpty ||
+          state.toWarehouse == null ||
+          state.toWarehouse!.trim().isEmpty) {
+        throw const AppException('يرجى اختيار المخزن المُحوَّل منه والمخزن المُحوَّل إليه.');
+      }
+      if (state.fromWarehouse == state.toWarehouse) {
+        throw const AppException('لا يمكن التحويل إلى نفس المخزن.');
+      }
+    }
     if (quantity <= 0) {
       throw const AppException('يرجى إدخال كمية صحيحة أكبر من صفر.');
     }
@@ -202,6 +245,8 @@ class AddTaskWizardController extends StateNotifier<AddTaskWizardState> {
             workOrderId: state.workOrderId,
             batchNumber: batchNumber,
             referenceNo: referenceNo,
+            fromWarehouse: state.fromWarehouse,
+            toWarehouse: state.toWarehouse,
             notes: notes,
             customData: customData,
             imageFile: state.imageFile,

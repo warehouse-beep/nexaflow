@@ -155,6 +155,7 @@ class AdminStudioRepository {
       final rows = await _client.from('studio_settings').select();
       BuiltInFieldsConfig builtIn = BuiltInFieldsConfig.defaults;
       List<String> units = AppConstants.commonUnits;
+      List<String> warehouses = AppConstants.defaultWarehouses;
 
       for (final row in rows) {
         final key = row['key'] as String?;
@@ -169,10 +170,22 @@ class AdminStudioRepository {
           if (parsed.isNotEmpty) {
             units = parsed;
           }
+        } else if (key == 'warehouses_list' && value is List) {
+          final parsed = value
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList(growable: false);
+          if (parsed.isNotEmpty) {
+            warehouses = parsed;
+          }
         }
       }
 
-      return StudioConfig(builtInFields: builtIn, units: units);
+      return StudioConfig(
+        builtInFields: builtIn,
+        units: units,
+        warehouses: warehouses,
+      );
     } catch (_) {
       return StudioConfig.defaults;
     }
@@ -229,6 +242,18 @@ class AdminStudioRepository {
       await _client.from('studio_settings').upsert({
         'key': 'measurement_units',
         'value': units,
+        'updated_by': _client.auth.currentUser?.id,
+      });
+    } catch (error) {
+      throw SupabaseErrorMapper.map(error);
+    }
+  }
+
+  Future<void> saveWarehousesList(List<String> warehouses) async {
+    try {
+      await _client.from('studio_settings').upsert({
+        'key': 'warehouses_list',
+        'value': warehouses,
         'updated_by': _client.auth.currentUser?.id,
       });
     } catch (error) {

@@ -121,24 +121,30 @@ CREATE TABLE IF NOT EXISTS public.warehouse_logs (
   sub_category text NOT NULL CHECK (
     sub_category IN ('تحميلات', 'تصنيع', 'التصدير', 'التصنيع', 'التعبئة', 'التجفيد', 'التحويل', 'المشتريات', 'المبيعات')
   ),
-  movement_type text NOT NULL CHECK (movement_type IN ('صرف', 'استلام', 'عام')),
+  movement_type text NOT NULL CHECK (movement_type IN ('صرف', 'استلام', 'تحويل', 'عام')),
   work_order_id uuid REFERENCES public.work_orders(id) ON DELETE RESTRICT,
   item_id uuid NOT NULL REFERENCES public.items(id) ON DELETE RESTRICT,
   quantity numeric(12,2) NOT NULL CHECK (quantity > 0),
   unit text NOT NULL CHECK (char_length(trim(unit)) >= 1),
   batch_number text,
   reference_no text,
+  from_warehouse text,
+  to_warehouse text,
   notes text,
   image_url text,
   created_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
   created_at timestamptz NOT NULL DEFAULT now(),
 
   CONSTRAINT chk_warehouse_category_hierarchy CHECK (
-    (main_category = 'الغير' AND sub_category IN ('تحميلات', 'تصنيع', 'التحويل') AND movement_type = 'عام')
+    (main_category = 'الغير' AND sub_category IN ('تحميلات', 'تصنيع') AND movement_type = 'عام')
+    OR
+    (main_category = 'الغير' AND sub_category = 'التحويل' AND movement_type = 'تحويل')
     OR
     (main_category = 'الشحن' AND sub_category = 'التصدير' AND movement_type = 'عام')
     OR
-    (main_category = 'بستانا' AND sub_category IN ('التصنيع', 'التعبئة', 'التجفيد', 'التحويل', 'المشتريات', 'المبيعات') AND movement_type IN ('صرف', 'استلام'))
+    (main_category = 'بستانا' AND sub_category IN ('التصنيع', 'التعبئة', 'التجفيد', 'المشتريات', 'المبيعات') AND movement_type IN ('صرف', 'استلام'))
+    OR
+    (main_category = 'بستانا' AND sub_category = 'التحويل' AND movement_type = 'تحويل')
   ),
 
   CONSTRAINT chk_work_order_applicable_categories CHECK (

@@ -60,6 +60,8 @@ class _EditWarehouseLogSheetState extends ConsumerState<EditWarehouseLogSheet> {
   late String _itemName;
   late String _itemSku;
   String? _workOrderId;
+  String? _fromWarehouse;
+  String? _toWarehouse;
 
   late final TextEditingController _qtyController;
   late final TextEditingController _unitController;
@@ -86,6 +88,8 @@ class _EditWarehouseLogSheetState extends ConsumerState<EditWarehouseLogSheet> {
     _itemName = l.itemName;
     _itemSku = l.itemSku;
     _workOrderId = l.workOrderId;
+    _fromWarehouse = l.fromWarehouse;
+    _toWarehouse = l.toWarehouse;
 
     final qtyStr = l.quantity == l.quantity.truncateToDouble()
         ? l.quantity.toInt().toString()
@@ -121,6 +125,10 @@ class _EditWarehouseLogSheetState extends ConsumerState<EditWarehouseLogSheet> {
       if (!WarehouseHierarchy.supportsWorkOrder(cat, nextSub)) {
         _workOrderId = null;
       }
+      if (nextSub != SubCategory.transfer) {
+        _fromWarehouse = null;
+        _toWarehouse = null;
+      }
     });
   }
 
@@ -133,6 +141,10 @@ class _EditWarehouseLogSheetState extends ConsumerState<EditWarehouseLogSheet> {
       _movementType = nextMov;
       if (!WarehouseHierarchy.supportsWorkOrder(_mainCategory, sub)) {
         _workOrderId = null;
+      }
+      if (sub != SubCategory.transfer) {
+        _fromWarehouse = null;
+        _toWarehouse = null;
       }
     });
   }
@@ -373,6 +385,8 @@ class _EditWarehouseLogSheetState extends ConsumerState<EditWarehouseLogSheet> {
             workOrderId: _workOrderId,
             batchNumber: _batchController.text,
             referenceNo: _refController.text,
+            fromWarehouse: _fromWarehouse,
+            toWarehouse: _toWarehouse,
             notes: _notesController.text,
             customData: cleanedCustomData,
             createdAt: _createdAt,
@@ -619,6 +633,79 @@ class _EditWarehouseLogSheetState extends ConsumerState<EditWarehouseLogSheet> {
               ),
               const SizedBox(height: 12),
 
+              if (_subCategory == SubCategory.transfer) ...[
+                Builder(
+                  builder: (context) {
+                    final warehouseOptions = <String>{
+                      ...studioConfig.warehouses,
+                      if (_fromWarehouse != null && _fromWarehouse!.isNotEmpty)
+                        _fromWarehouse!,
+                      if (_toWarehouse != null && _toWarehouse!.isNotEmpty)
+                        _toWarehouse!,
+                    }.toList(growable: false);
+
+                    return Column(
+                      children: [
+                        DropdownButtonFormField<String>(
+                          initialValue: _fromWarehouse,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'محوّل من *',
+                            prefixIcon: Icon(Icons.outbox_rounded),
+                          ),
+                          items: warehouseOptions
+                              .map(
+                                (w) => DropdownMenuItem(
+                                  value: w,
+                                  child: Text(w),
+                                ),
+                              )
+                              .toList(growable: false),
+                          onChanged: (v) => setState(() => _fromWarehouse = v),
+                          validator: (v) {
+                            if (_subCategory == SubCategory.transfer &&
+                                (v == null || v.trim().isEmpty)) {
+                              return 'اختر المخزن المحوّل منه';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                        DropdownButtonFormField<String>(
+                          initialValue: _toWarehouse,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'محوّل إلى *',
+                            prefixIcon: Icon(Icons.move_to_inbox_rounded),
+                          ),
+                          items: warehouseOptions
+                              .map(
+                                (w) => DropdownMenuItem(
+                                  value: w,
+                                  child: Text(w),
+                                ),
+                              )
+                              .toList(growable: false),
+                          onChanged: (v) => setState(() => _toWarehouse = v),
+                          validator: (v) {
+                            if (_subCategory == SubCategory.transfer) {
+                              if (v == null || v.trim().isEmpty) {
+                                return 'اختر المخزن المحوّل إليه';
+                              }
+                              if (v == _fromWarehouse) {
+                                return 'يجب أن يختلف عن «محوّل من»';
+                              }
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                    );
+                  },
+                ),
+              ],
+
               // الكمية والوحدة
               Row(
                 children: [
@@ -628,9 +715,11 @@ class _EditWarehouseLogSheetState extends ConsumerState<EditWarehouseLogSheet> {
                       controller: _qtyController,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                        labelText: 'الكمية',
-                        prefixIcon: Icon(Icons.numbers_rounded),
+                      decoration: InputDecoration(
+                        labelText: _subCategory == SubCategory.transfer
+                            ? 'كمية التحويل'
+                            : 'الكمية',
+                        prefixIcon: const Icon(Icons.numbers_rounded),
                       ),
                       validator: (v) {
                         final parsed = double.tryParse(v?.trim() ?? '');

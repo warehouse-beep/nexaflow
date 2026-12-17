@@ -125,10 +125,15 @@ class _CustomFieldEditorSheetState
     }
     switch (_mainScope!) {
       case MainCategory.other:
+        return const [MovementType.general, MovementType.transfer];
       case MainCategory.shipping:
         return const [MovementType.general];
       case MainCategory.production:
-        return const [MovementType.issue, MovementType.receive];
+        return const [
+          MovementType.issue,
+          MovementType.receive,
+          MovementType.transfer,
+        ];
     }
   }
 

@@ -5,7 +5,7 @@
 -- نفّذ هذا الملف مرة واحدة في Supabase SQL Editor (آمن ولا يحذف أي بيانات)
 -- ============================================================================
 
--- 1. إزالة قيود CHECK القديمة عن جدول warehouse_logs حتى نتمكن من ترحيل البيانات وإضافة الأقسام الجديدة
+-- 1. إزالة قيود CHECK القديمة عن جدول warehouse_logs حتى نتمكن من ترحيل البيانات وإضافة الأقسام ونوع الحركة الجديد
 DO $$
 DECLARE
   r RECORD;
@@ -18,11 +18,13 @@ BEGIN
       AND (
         pg_get_constraintdef(oid) ILIKE '%main_category%'
         OR pg_get_constraintdef(oid) ILIKE '%sub_category%'
+        OR pg_get_constraintdef(oid) ILIKE '%movement_type%'
         OR conname IN (
           'chk_warehouse_category_hierarchy',
           'chk_work_order_applicable_categories',
           'warehouse_logs_main_category_check',
-          'warehouse_logs_sub_category_check'
+          'warehouse_logs_sub_category_check',
+          'warehouse_logs_movement_type_check'
         )
       )
   LOOP
@@ -30,10 +32,15 @@ BEGIN
   END LOOP;
 END $$;
 
--- 2. ترحيل كل السجلات السابقة من «الإنتاج» إلى «بستانا»
+-- 2. ترحيل كل السجلات السابقة من «الإنتاج» إلى «بستانا» وتوحيد نوع حركة «التحويل» إلى «تحويل»
 UPDATE public.warehouse_logs
 SET main_category = 'بستانا'
 WHERE main_category = 'الإنتاج';
+
+UPDATE public.warehouse_logs
+SET movement_type = 'تحويل'
+WHERE sub_category = 'التحويل'
+  AND movement_type <> 'تحويل';
 
 -- 3. إعادة إضافة قيود التحقق المحدثة على warehouse_logs
 ALTER TABLE public.warehouse_logs
@@ -53,13 +60,19 @@ ALTER TABLE public.warehouse_logs
         'المبيعات'
       )
     ),
+  ADD CONSTRAINT warehouse_logs_movement_type_check
+    CHECK (movement_type IN ('صرف', 'استلام', 'تحويل', 'عام')),
   ADD CONSTRAINT chk_warehouse_category_hierarchy
     CHECK (
-      (main_category = 'الغير' AND sub_category IN ('تحميلات', 'تصنيع', 'التحويل') AND movement_type = 'عام')
+      (main_category = 'الغير' AND sub_category IN ('تحميلات', 'تصنيع') AND movement_type = 'عام')
+      OR
+      (main_category = 'الغير' AND sub_category = 'التحويل' AND movement_type = 'تحويل')
       OR
       (main_category = 'الشحن' AND sub_category = 'التصدير' AND movement_type = 'عام')
       OR
-      (main_category = 'بستانا' AND sub_category IN ('التصنيع', 'التعبئة', 'التجفيد', 'التحويل', 'المشتريات', 'المبيعات') AND movement_type IN ('صرف', 'استلام'))
+      (main_category = 'بستانا' AND sub_category IN ('التصنيع', 'التعبئة', 'التجفيد', 'المشتريات', 'المبيعات') AND movement_type IN ('صرف', 'استلام'))
+      OR
+      (main_category = 'بستانا' AND sub_category = 'التحويل' AND movement_type = 'تحويل')
     ),
   ADD CONSTRAINT chk_work_order_applicable_categories
     CHECK (
@@ -67,6 +80,22 @@ ALTER TABLE public.warehouse_logs
       OR (main_category = 'بستانا' AND sub_category = 'التعبئة')
       OR (main_category = 'الشحن' AND sub_category = 'التصدير')
     );
+
+ALTER TABLE public.warehouse_logs
+  ADD COLUMN IF NOT EXISTS from_warehouse text,
+  ADD COLUMN IF NOT EXISTS to_warehouse text;
+
+DO $$
+BEGIN
+  IF to_regclass('public.studio_settings') IS NOT NULL THEN
+    INSERT INTO public.studio_settings (key, value)
+    VALUES (
+      'warehouses_list',
+      '["المخزن الرئيسي", "مخزن الخامات", "مخزن التام", "الثلاجة 1", "الثلاجة 2", "مخزن التعبئة", "مخزن التصدير"]'::jsonb
+    )
+    ON CONFLICT (key) DO NOTHING;
+  END IF;
+END $$;
 
 -- 4. تحديث جدول الحقول المخصصة (custom_fields) إن وُجد وترحيل حقول «الإنتاج» إلى «بستانا»
 DO $$
@@ -82,6 +111,7 @@ BEGIN
         AND (
           pg_get_constraintdef(oid) ILIKE '%applies_to_main_category%'
           OR pg_get_constraintdef(oid) ILIKE '%applies_to_sub_category%'
+          OR pg_get_constraintdef(oid) ILIKE '%applies_to_movement_type%'
         )
     LOOP
       EXECUTE format('ALTER TABLE public.custom_fields DROP CONSTRAINT IF EXISTS %I', r.conname);
@@ -111,6 +141,11 @@ BEGIN
             'المشتريات',
             'المبيعات'
           )
+        ),
+      ADD CONSTRAINT custom_fields_applies_to_movement_type_check
+        CHECK (
+          applies_to_movement_type IS NULL
+          OR applies_to_movement_type IN ('صرف', 'استلام', 'تحويل', 'عام')
         );
   END IF;
 END $$;

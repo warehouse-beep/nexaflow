@@ -38,4 +38,14 @@ abstract final class AppConstants {
     'طن',
     'شكارة',
   ];
+
+  static const List<String> defaultWarehouses = [
+    'المخزن الرئيسي',
+    'مخزن الخامات',
+    'مخزن التام',
+    'الثلاجة 1',
+    'الثلاجة 2',
+    'مخزن التعبئة',
+    'مخزن التصدير',
+  ];
 }

@@ -42,6 +42,7 @@ enum SubCategory {
 enum MovementType {
   issue('صرف'),
   receive('استلام'),
+  transfer('تحويل'),
   general('عام');
 
   const MovementType(this.label);
