@@ -142,14 +142,14 @@ class ArenaWorldPainter extends CustomPainter {
       for (int i = 0; i < 10; i++) {
         final ox = 280.0 + (i * 197) % 1840;
         final oy = 240.0 + (i * 263) % 1120;
-        canvas.drawCircle(Offset(ox, oy), 28 + (i % 3) * 14, oilPaint);
+        canvas.drawCircle(Offset(ox, oy), 28.0 + (i % 3) * 14.0, oilPaint);
       }
     } else if (stage.theme == 'freezers') {
       final frostPaint = Paint()..color = const Color(0x1CBAE6FD);
       for (int i = 0; i < 10; i++) {
         final fx = 260.0 + (i * 211) % 1880;
         final fy = 220.0 + (i * 277) % 1160;
-        canvas.drawCircle(Offset(fx, fy), 44 + (i % 3) * 16, frostPaint);
+        canvas.drawCircle(Offset(fx, fy), 44.0 + (i % 3) * 16.0, frostPaint);
       }
     }
 
@@ -1002,13 +1002,13 @@ class ArenaWorldPainter extends CustomPainter {
 
     for (final o in stage.obstacles) {
       canvas.drawRect(
-        Rect.fromLTWH(mx + o.x * sx, my + o.y * sy, math.max(2, o.w * sx), math.max(2, o.h * sy)),
+        Rect.fromLTWH(mx + o.x * sx, my + o.y * sy, math.max(2.0, o.w * sx), math.max(2.0, o.h * sy)),
         Paint()..color = const Color(0x8864748B),
       );
     }
     for (final t in stage.towers) {
       canvas.drawRect(
-        Rect.fromLTWH(mx + t.x * sx, my + t.y * sy, math.max(3, t.w * sx), math.max(3, t.h * sy)),
+        Rect.fromLTWH(mx + t.x * sx, my + t.y * sy, math.max(3.0, t.w * sx), math.max(3.0, t.h * sy)),
         Paint()..color = const Color(0xCCF59E0B),
       );
     }

@@ -354,55 +354,55 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth > 680;
-          final controls = [
-            Expanded(
-              flex: isWide ? 2 : 0,
-              child: TextField(
-                controller: _nameController,
-                decoration: InputDecoration(
-                  labelText: 'اسمك داخل المعركة',
-                  isDense: true,
-                  filled: true,
-                  fillColor: const Color(0xFF111C31),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(width: isWide ? 8 : 0, height: isWide ? 0 : 8),
-            Expanded(
-              flex: isWide ? 2 : 0,
-              child: DropdownButtonFormField<String>(
-                value: _categoryKey,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: 'تصنيف الأسماء العشوائية',
-                  isDense: true,
-                  filled: true,
-                  fillColor: const Color(0xFF111C31),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                items: arenaNameCategories
-                    .map(
-                      (c) => DropdownMenuItem<String>(
-                        value: c.key,
-                        child: Text(c.label),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (val) {
-                  if (val == null) return;
-                  setState(() => _categoryKey = val);
-                },
-              ),
-            ),
-            SizedBox(width: isWide ? 8 : 0, height: isWide ? 0 : 8),
-            Row(
-              mainAxisSize: MainAxisSize.min,
+          if (isWide) {
+            return Row(
               children: [
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    controller: _nameController,
+                    decoration: InputDecoration(
+                      labelText: 'اسمك داخل المعركة',
+                      isDense: true,
+                      filled: true,
+                      fillColor: const Color(0xFF111C31),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: DropdownButtonFormField<String>(
+                    key: ValueKey('cat_w_$_categoryKey'),
+                    initialValue: _categoryKey,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: 'تصنيف الأسماء العشوائية',
+                      isDense: true,
+                      filled: true,
+                      fillColor: const Color(0xFF111C31),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    items: arenaNameCategories
+                        .map(
+                          (c) => DropdownMenuItem<String>(
+                            value: c.key,
+                            child: Text(c.label),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (val) {
+                      if (val == null) return;
+                      setState(() => _categoryKey = val);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
                 OutlinedButton.icon(
                   onPressed: _pickRandomName,
                   icon: const Icon(Icons.casino_rounded, size: 18),
@@ -413,7 +413,10 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF10B981),
                     foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
                   ),
                   onPressed: () => _createAndHostRoom(quick: true),
                   icon: const Icon(Icons.flash_on_rounded, size: 18),
@@ -423,12 +426,9 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
                   ),
                 ),
               ],
-            ),
-          ];
-
-          if (isWide) {
-            return Row(children: controls);
+            );
           }
+
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -449,7 +449,8 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
-                      value: _categoryKey,
+                      key: ValueKey('cat_n_$_categoryKey'),
+                      initialValue: _categoryKey,
                       isExpanded: true,
                       decoration: InputDecoration(
                         labelText: 'تصنيف الأسماء',
@@ -771,7 +772,8 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
           children: [
             Expanded(
               child: DropdownButtonFormField<int>(
-                value: _lives,
+                key: ValueKey('lives_$_lives'),
+                initialValue: _lives,
                 decoration: InputDecoration(
                   labelText: 'الأرواح',
                   filled: true,
@@ -791,7 +793,8 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
             const SizedBox(width: 8),
             Expanded(
               child: DropdownButtonFormField<int>(
-                value: _maxPlayers,
+                key: ValueKey('maxp_$_maxPlayers'),
+                initialValue: _maxPlayers,
                 decoration: InputDecoration(
                   labelText: 'عدد المقاتلين',
                   filled: true,
@@ -815,7 +818,8 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
           children: [
             Expanded(
               child: DropdownButtonFormField<int>(
-                value: _durationSec,
+                key: ValueKey('dur_$_durationSec'),
+                initialValue: _durationSec,
                 decoration: InputDecoration(
                   labelText: 'مدة الجولة',
                   filled: true,
@@ -835,7 +839,8 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
             const SizedBox(width: 8),
             Expanded(
               child: DropdownButtonFormField<String>(
-                value: _difficulty,
+                key: ValueKey('diff_$_difficulty'),
+                initialValue: _difficulty,
                 decoration: InputDecoration(
                   labelText: 'ذكاء المنافسين',
                   filled: true,

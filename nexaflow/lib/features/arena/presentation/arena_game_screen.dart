@@ -342,11 +342,11 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
       _streakTimer -= dt;
       if (_streakTimer <= 0) _streakCount = 0;
     }
-    if (_shakeTime > 0) _shakeTime = math.max(0, _shakeTime - dt);
+    if (_shakeTime > 0) _shakeTime = math.max(0.0, _shakeTime - dt);
     if (_scanRevealTimer > 0) {
-      _scanRevealTimer = math.max(0, _scanRevealTimer - dt);
+      _scanRevealTimer = math.max(0.0, _scanRevealTimer - dt);
     }
-    if (_hitMarkerTimer > 0) _hitMarkerTimer = math.max(0, _hitMarkerTimer - dt);
+    if (_hitMarkerTimer > 0) _hitMarkerTimer = math.max(0.0, _hitMarkerTimer - dt);
 
     // Update ambient motes
     for (final m in _motes) {
@@ -392,7 +392,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
       final ad = _airDrops[i];
       ad.pulse += dt * 4.5;
       if (!ad.landed) {
-        ad.altitude = math.max(0, ad.altitude - dt * 0.36);
+        ad.altitude = math.max(0.0, ad.altitude - dt * 0.36);
         if (ad.altitude <= 0) {
           ad.landed = true;
           _spawnParticles(ad.x, ad.y, const Color(0xFFFBBF24), 14, 175);
@@ -450,26 +450,26 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
         continue;
       }
 
-      if (ent.invulnTimer > 0) ent.invulnTimer = math.max(0, ent.invulnTimer - dt);
+      if (ent.invulnTimer > 0) ent.invulnTimer = math.max(0.0, ent.invulnTimer - dt);
       if (ent.speedBoostTimer > 0) {
-        ent.speedBoostTimer = math.max(0, ent.speedBoostTimer - dt);
+        ent.speedBoostTimer = math.max(0.0, ent.speedBoostTimer - dt);
       }
-      if (ent.fireCd > 0) ent.fireCd = math.max(0, ent.fireCd - dt);
-      if (ent.dashCd > 0) ent.dashCd = math.max(0, ent.dashCd - dt);
-      if (ent.hitFlash > 0) ent.hitFlash = math.max(0, ent.hitFlash - dt);
-      if (ent.muzzleFlash > 0) ent.muzzleFlash = math.max(0, ent.muzzleFlash - dt);
+      if (ent.fireCd > 0) ent.fireCd = math.max(0.0, ent.fireCd - dt);
+      if (ent.dashCd > 0) ent.dashCd = math.max(0.0, ent.dashCd - dt);
+      if (ent.hitFlash > 0) ent.hitFlash = math.max(0.0, ent.hitFlash - dt);
+      if (ent.muzzleFlash > 0) ent.muzzleFlash = math.max(0.0, ent.muzzleFlash - dt);
       if (ent.revealedTimer > 0) {
-        ent.revealedTimer = math.max(0, ent.revealedTimer - dt);
+        ent.revealedTimer = math.max(0.0, ent.revealedTimer - dt);
       }
       if (ent.forkliftTimer > 0) {
-        ent.forkliftTimer = math.max(0, ent.forkliftTimer - dt);
+        ent.forkliftTimer = math.max(0.0, ent.forkliftTimer - dt);
       }
-      if (ent.forkliftCd > 0) ent.forkliftCd = math.max(0, ent.forkliftCd - dt);
-      if (ent.scannerCd > 0) ent.scannerCd = math.max(0, ent.scannerCd - dt);
+      if (ent.forkliftCd > 0) ent.forkliftCd = math.max(0.0, ent.forkliftCd - dt);
+      if (ent.scannerCd > 0) ent.scannerCd = math.max(0.0, ent.scannerCd - dt);
       if (ent.damageBoostTimer > 0) {
-        ent.damageBoostTimer = math.max(0, ent.damageBoostTimer - dt);
+        ent.damageBoostTimer = math.max(0.0, ent.damageBoostTimer - dt);
       }
-      if (ent.ramCd > 0) ent.ramCd = math.max(0, ent.ramCd - dt);
+      if (ent.ramCd > 0) ent.ramCd = math.max(0.0, ent.ramCd - dt);
 
       if (ent.reloadTimer > 0) {
         ent.reloadTimer -= dt;
@@ -607,7 +607,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
                 _addFloatText(pk.x, pk.y - 12, '+45 صحة', const Color(0xFF6EE7B7));
               }
             } else if (pk.type == 'shield') {
-              ent.shield = math.min(90, ent.shield + 60);
+              ent.shield = math.min(90.0, ent.shield + 60);
               if (ent.isPlayer) {
                 _addFloatText(pk.x, pk.y - 12, '+60 درع', const Color(0xFF7DD3FC));
               }
@@ -1234,7 +1234,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
     if (me.hp >= me.maxHp && me.shield >= 90) return;
     me.medkitCharges--;
     me.hp = math.min(me.maxHp, me.hp + 55);
-    me.shield = math.min(90, me.shield + 20);
+    me.shield = math.min(90.0, me.shield + 20);
     _addFloatText(me.x, me.y - 26, '+55 صحة · +20 درع', const Color(0xFF6EE7B7));
   }
 
