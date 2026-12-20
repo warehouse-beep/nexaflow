@@ -32,6 +32,7 @@ class MainShell extends ConsumerWidget {
     final profile = ref.watch(currentUserProfileProvider);
     final isAdmin = profile?.role == UserRole.admin;
     final canViewReports = profile?.canAccessReports ?? false;
+    final canAddTasks = profile?.canAddWarehouseTasks ?? true;
     final compactLabels =
         MediaQuery.sizeOf(context).width < 460 && isAdmin && canViewReports;
 
@@ -45,15 +46,16 @@ class MainShell extends ConsumerWidget {
           label: compactLabels ? 'السجل' : 'السجل العام',
         ),
       ),
-      _NavTabItem(
-        branchIndex: 1,
-        screenKey: 'add_task',
-        destination: NavigationDestination(
-          icon: const Icon(Icons.add_circle_outline_rounded),
-          selectedIcon: const Icon(Icons.add_circle_rounded),
-          label: compactLabels ? 'مهمة' : 'تسجيل مهمة',
+      if (canAddTasks)
+        _NavTabItem(
+          branchIndex: 1,
+          screenKey: 'add_task',
+          destination: NavigationDestination(
+            icon: const Icon(Icons.add_circle_outline_rounded),
+            selectedIcon: const Icon(Icons.add_circle_rounded),
+            label: compactLabels ? 'مهمة' : 'تسجيل مهمة',
+          ),
         ),
-      ),
       _NavTabItem(
         branchIndex: 2,
         screenKey: 'shipping',

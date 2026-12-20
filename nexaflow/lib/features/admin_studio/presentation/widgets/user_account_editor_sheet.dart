@@ -97,6 +97,7 @@ class _UserAccountEditorSheetState
     if (!_formKey.currentState!.validate() || _isSaving) return;
 
     final isWalletOnly = _role == UserRole.walletOnly;
+    final isViewer = _role == UserRole.viewer;
     final finalCanViewReports =
         _role == UserRole.admin ? true : (isWalletOnly ? false : _canViewReports);
     final finalScopes = isWalletOnly ? const <String>[] : _buildFinalScopes();
@@ -108,13 +109,13 @@ class _UserAccountEditorSheetState
         : (isWalletOnly ? false : _canViewTeamEngagement);
     final finalEditScope = _role == UserRole.admin
         ? LogEditScope.all
-        : (isWalletOnly ? LogEditScope.none : _editLogsScope);
+        : ((isWalletOnly || isViewer) ? LogEditScope.none : _editLogsScope);
     final finalCanViewWalletReports = _role == UserRole.admin
         ? true
         : (isWalletOnly ? false : _canViewWalletReports);
     final parsedBalance =
         double.tryParse(_leaveBalanceController.text.trim()) ?? 21;
-    final finalLeaveBalance = parsedBalance.clamp(0.0, 365.0);
+    final finalLeaveBalance = isViewer ? 0.0 : parsedBalance.clamp(0.0, 365.0);
 
     if (finalCanViewReports && _role != UserRole.admin && finalScopes.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -324,23 +325,27 @@ class _UserAccountEditorSheetState
                   onChanged: (v) => setState(() => _isActive = v),
                 ),
               ],
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _leaveBalanceController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'رصيد الإجازات السنوي (يوم)',
-                  hintText: 'مثال: 21 أو 30',
-                  prefixIcon: Icon(Icons.beach_access_rounded),
+              if (_role != UserRole.viewer) ...[
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _leaveBalanceController,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'رصيد الإجازات السنوي (يوم)',
+                    hintText: 'مثال: 21 أو 30',
+                    prefixIcon: Icon(Icons.beach_access_rounded),
+                  ),
+                  validator: (v) {
+                    if (_role == UserRole.viewer) return null;
+                    final parsed = double.tryParse((v ?? '').trim());
+                    if (parsed == null || parsed < 0 || parsed > 365) {
+                      return 'أدخل رقماً صحيحاً بين 0 و 365';
+                    }
+                    return null;
+                  },
                 ),
-                validator: (v) {
-                  final parsed = double.tryParse((v ?? '').trim());
-                  if (parsed == null || parsed < 0 || parsed > 365) {
-                    return 'أدخل رقماً صحيحاً بين 0 و 365';
-                  }
-                  return null;
-                },
-              ),
+              ],
               const Divider(height: 24),
               Text(
                 'صلاحيات قسم الأرصدة والتقارير (Firebase)',
@@ -375,6 +380,23 @@ class _UserAccountEditorSheetState
                   ),
                 )
               else ...[
+                if (_role == UserRole.viewer) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0284C7).withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: const Color(0xFF0284C7).withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: const Text(
+                      'حساب المشاهد مخصص للعرض فقط وهو خارج منظومة المحفظة تماماً: لا يملك محفظة شخصية ولا يظهر في تقارير المحفظة أو لوحة الشرف أو أعياد الميلاد، ولا يمكنه تسجيل أو تعديل حركات. يمكنك تحديد التقارير المسموح له بمشاهدتها أدناه.',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('السماح بعرض قسم الأرصدة والتقارير'),
@@ -436,49 +458,51 @@ class _UserAccountEditorSheetState
                   onChanged: (v) =>
                       setState(() => _canViewWalletReports = v),
                 ),
-                const Divider(height: 20),
-                Text(
-                  'صلاحية تعديل الحركات بعد تسجيلها',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 4),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('السماح بتعديل الحركات المسجلة'),
-                  value: _editLogsScope != LogEditScope.none,
-                  onChanged: (enabled) {
-                    setState(() {
-                      _editLogsScope =
-                          enabled ? LogEditScope.own : LogEditScope.none;
-                    });
-                  },
-                ),
-                if (_editLogsScope != LogEditScope.none)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: DropdownButtonFormField<LogEditScope>(
-                      initialValue: _editLogsScope,
-                      decoration: const InputDecoration(
-                        labelText: 'نطاق التعديل المسموح',
-                        prefixIcon: Icon(Icons.edit_note_rounded),
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: LogEditScope.own,
-                          child: Text('تعديل إدخالاته فقط'),
-                        ),
-                        DropdownMenuItem(
-                          value: LogEditScope.all,
-                          child: Text('تعديل إدخالاته وإدخالات الغير'),
-                        ),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() => _editLogsScope = val);
-                        }
-                      },
-                    ),
+                if (_role != UserRole.viewer) ...[
+                  const Divider(height: 20),
+                  Text(
+                    'صلاحية تعديل الحركات بعد تسجيلها',
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
+                  const SizedBox(height: 4),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('السماح بتعديل الحركات المسجلة'),
+                    value: _editLogsScope != LogEditScope.none,
+                    onChanged: (enabled) {
+                      setState(() {
+                        _editLogsScope =
+                            enabled ? LogEditScope.own : LogEditScope.none;
+                      });
+                    },
+                  ),
+                  if (_editLogsScope != LogEditScope.none)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: DropdownButtonFormField<LogEditScope>(
+                        initialValue: _editLogsScope,
+                        decoration: const InputDecoration(
+                          labelText: 'نطاق التعديل المسموح',
+                          prefixIcon: Icon(Icons.edit_note_rounded),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: LogEditScope.own,
+                            child: Text('تعديل إدخالاته فقط'),
+                          ),
+                          DropdownMenuItem(
+                            value: LogEditScope.all,
+                            child: Text('تعديل إدخالاته وإدخالات الغير'),
+                          ),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => _editLogsScope = val);
+                          }
+                        },
+                      ),
+                    ),
+                ],
               ],
               const SizedBox(height: 20),
               ElevatedButton.icon(

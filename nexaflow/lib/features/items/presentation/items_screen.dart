@@ -233,38 +233,44 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                           label: const Text('تقدمي وأوسمتي'),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 46),
+                      if (profile.canUseWallet) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 46),
+                            ),
+                            onPressed: () => context.push('/wallet'),
+                            icon: const Icon(
+                              Icons.account_balance_wallet_outlined,
+                            ),
+                            label: const Text('محفظتي'),
                           ),
-                          onPressed: () => context.push('/wallet'),
-                          icon: const Icon(Icons.account_balance_wallet_outlined),
-                          label: const Text('محفظتي'),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 44),
-                          ),
-                          onPressed: () => _pickBirthDate(profile.birthDate),
-                          icon: const Icon(Icons.cake_outlined, size: 18),
-                          label: Text(
-                            profile.birthDate == null
-                                ? 'تاريخ ميلادي'
-                                : 'ميلادي: ${profile.birthDate!.day}/${profile.birthDate!.month}',
-                            overflow: TextOverflow.ellipsis,
+                      if (profile.canUseWallet) ...[
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                            ),
+                            onPressed: () => _pickBirthDate(profile.birthDate),
+                            icon: const Icon(Icons.cake_outlined, size: 18),
+                            label: Text(
+                              profile.birthDate == null
+                                  ? 'تاريخ ميلادي'
+                                  : 'ميلادي: ${profile.birthDate!.day}/${profile.birthDate!.month}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
+                        const SizedBox(width: 8),
+                      ],
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           minimumSize: const Size(0, 44),

@@ -1132,7 +1132,7 @@ class _UsersManagementTabState extends ConsumerState<_UsersManagementTab> {
                           'تفاعل الفريق: ${(user.role == UserRole.admin || user.canViewTeamEngagement) ? 'مفعل' : 'غير مفعل'} • '
                           'تعديل الحركات: ${user.role == UserRole.admin ? 'الكل' : user.editLogsScope.label}\n'
                           'تقارير المحفظة: ${(user.role == UserRole.admin || user.canViewWalletReports) ? 'مفعل' : 'غير مفعل'} • '
-                          'رصيد الإجازات: ${user.annualLeaveBalance.toStringAsFixed(user.annualLeaveBalance % 1 == 0 ? 0 : 1)} يوم',
+                          '${user.role == UserRole.viewer ? 'خارج منظومة المحفظة' : 'رصيد الإجازات: ${user.annualLeaveBalance.toStringAsFixed(user.annualLeaveBalance % 1 == 0 ? 0 : 1)} يوم'}',
                         ),
                         isThreeLine: true,
                         trailing: PopupMenuButton<String>(

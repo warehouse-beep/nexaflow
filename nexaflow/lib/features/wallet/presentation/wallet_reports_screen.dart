@@ -15,6 +15,7 @@ import '../../../core/widgets/empty_state_view.dart';
 import '../domain/wallet_entry.dart';
 import 'utils/wallet_report_pdf_generator.dart';
 import 'wallet_providers.dart';
+import 'widgets/wallet_report_table_view.dart';
 
 class WalletReportsScreen extends ConsumerStatefulWidget {
   const WalletReportsScreen({super.key});
@@ -27,7 +28,7 @@ class WalletReportsScreen extends ConsumerStatefulWidget {
 class _WalletReportsScreenState extends ConsumerState<WalletReportsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  static final NumberFormat _nf = NumberFormat('#,##0.##', 'en');
+  final _searchController = TextEditingController();
   bool _printing = false;
 
   @override
@@ -39,6 +40,7 @@ class _WalletReportsScreenState extends ConsumerState<WalletReportsScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -48,15 +50,29 @@ class _WalletReportsScreenState extends ConsumerState<WalletReportsScreen>
         DateTime(cur.year, cur.month + delta, 1);
   }
 
+  Map<String, String> _employeeNameMap() {
+    final list = ref.read(walletReportAllEmployeesProvider).valueOrNull;
+    if (list == null) return const {};
+    return {for (final e in list) e.userId: e.fullName};
+  }
+
   Future<void> _printActiveReport(WalletTeamReport report) async {
     if (_printing) return;
     setState(() => _printing = true);
     try {
       final isLeaves = _tabController.index == 1;
+      final filters = ref.read(walletReportFiltersProvider);
+      final empNames = _employeeNameMap();
       final bytes = isLeaves
-          ? await WalletReportPdfGenerator.generateLeavesPdf(report: report)
+          ? await WalletReportPdfGenerator.generateLeavesPdf(
+              report: report,
+              includeDailyDetails: filters.includeDailyDetails,
+              employeeNames: empNames,
+            )
           : await WalletReportPdfGenerator.generateOvertimeAllowancesPdf(
               report: report,
+              includeDailyDetails: filters.includeDailyDetails,
+              employeeNames: empNames,
             );
       final fileName = isLeaves
           ? 'تقرير_الإجازات_${report.year}_${report.month}.pdf'
@@ -82,19 +98,41 @@ class _WalletReportsScreenState extends ConsumerState<WalletReportsScreen>
     if (kIsWeb) {
       final origin = Uri.base.origin;
       final path = Uri.base.path;
-      final normalizedPath =
-          path.endsWith('/') ? path : '$path/';
+      final normalizedPath = path.endsWith('/') ? path : '$path/';
       return '$origin$normalizedPath#/shared-wallet-report/$token';
     }
     return 'https://warehouse-beep.github.io/nexaflow/#/shared-wallet-report/$token';
   }
 
   Future<void> _openShareManager(WalletTeamReport report) async {
+    final filters = ref.read(walletReportFiltersProvider);
     await _ShareLinksSheet.show(
       context,
       report: report,
+      activeFilters: filters,
+      employeeNames: _employeeNameMap(),
       buildUrl: _buildShareUrl,
     );
+  }
+
+  Future<void> _openFiltersSheet() async {
+    final current = ref.read(walletReportFiltersProvider);
+    final month = ref.read(walletReportMonthProvider);
+    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
+    final updated = await _AdvancedFiltersSheet.show(
+      context,
+      initial: current,
+      daysInMonth: daysInMonth,
+    );
+    if (updated != null) {
+      ref.read(walletReportFiltersProvider.notifier).state = updated;
+    }
+  }
+
+  void _clearAllFilters() {
+    _searchController.clear();
+    ref.read(walletReportFiltersProvider.notifier).state =
+        const WalletReportFilters();
   }
 
   Future<void> _openEmployeeDrillDown(
@@ -120,7 +158,13 @@ class _WalletReportsScreenState extends ConsumerState<WalletReportsScreen>
   Widget build(BuildContext context) {
     final month = ref.watch(walletReportMonthProvider);
     final statusFilter = ref.watch(walletReportStatusFilterProvider);
+    final filters = ref.watch(walletReportFiltersProvider);
     final reportAsync = ref.watch(walletTeamReportProvider);
+    final allEmployeesAsync = ref.watch(walletReportAllEmployeesProvider);
+    final empNames = {
+      for (final e in (allEmployeesAsync.valueOrNull ?? const <WalletFilterEmployee>[]))
+        e.userId: e.fullName,
+    };
     final monthLabel = DateFormat('MMMM yyyy', 'ar').format(month);
 
     return Scaffold(
@@ -129,12 +173,12 @@ class _WalletReportsScreenState extends ConsumerState<WalletReportsScreen>
         actions: [
           if (reportAsync.valueOrNull != null) ...[
             IconButton(
-              tooltip: 'روابط المشاركة المؤقتة',
+              tooltip: 'إنشاء رابط مشاركة مؤقت بالبيانات المفلترة',
               onPressed: () => _openShareManager(reportAsync.valueOrNull!),
               icon: const Icon(Icons.share_rounded),
             ),
             IconButton(
-              tooltip: 'طباعة / تصدير PDF',
+              tooltip: 'طباعة / تصدير PDF بالبيانات المفلترة',
               onPressed: _printing
                   ? null
                   : () => _printActiveReport(reportAsync.valueOrNull!),
@@ -170,11 +214,13 @@ class _WalletReportsScreenState extends ConsumerState<WalletReportsScreen>
       ),
       body: Column(
         children: [
+          // Top controls bar
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
             color: Theme.of(context).cardColor,
             child: Column(
               children: [
+                // Month switcher
                 Row(
                   children: [
                     IconButton.outlined(
@@ -198,6 +244,55 @@ class _WalletReportsScreenState extends ConsumerState<WalletReportsScreen>
                   ],
                 ),
                 const SizedBox(height: 8),
+                // Search + Advanced Filter button
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: 'بحث باسم الموظف أو الكود...',
+                          prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                          suffixIcon: _searchController.text.isNotEmpty
+                              ? IconButton(
+                                  tooltip: 'مسح البحث',
+                                  icon: const Icon(Icons.close_rounded, size: 18),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    ref
+                                        .read(walletReportFiltersProvider.notifier)
+                                        .state = filters.copyWith(search: '');
+                                  },
+                                )
+                              : null,
+                        ),
+                        onSubmitted: (val) {
+                          ref.read(walletReportFiltersProvider.notifier).state =
+                              filters.copyWith(search: val.trim());
+                        },
+                        onChanged: (val) {
+                          setState(() {});
+                          ref.read(walletReportFiltersProvider.notifier).state =
+                              filters.copyWith(search: val.trim());
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonalIcon(
+                      onPressed: _openFiltersSheet,
+                      icon: const Icon(Icons.tune_rounded, size: 18),
+                      label: Text(
+                        filters.activeBadgeCount > 0
+                            ? 'فلاتر (${filters.activeBadgeCount})'
+                            : 'فلاتر',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                // Quick status chips + "only with entries" shortcut
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -233,11 +328,30 @@ class _WalletReportsScreenState extends ConsumerState<WalletReportsScreen>
                             .read(walletReportStatusFilterProvider.notifier)
                             .state = 'all',
                       ),
+                      const SizedBox(width: 8),
+                      FilterChip(
+                        avatar: const Icon(Icons.visibility_outlined, size: 15),
+                        label: const Text(
+                          'أصحاب الحركة فقط',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        selected: filters.onlyWithEntries,
+                        onSelected: (v) {
+                          ref.read(walletReportFiltersProvider.notifier).state =
+                              filters.copyWith(onlyWithEntries: v);
+                        },
+                      ),
                     ],
                   ),
                 ),
               ],
             ),
+          ),
+          // Active filters banner
+          WalletAppliedFiltersStrip(
+            filters: filters,
+            employeeNames: empNames,
+            onClearAll: filters.hasActiveFilters ? _clearAllFilters : null,
           ),
           const Divider(height: 1),
           Expanded(
@@ -251,285 +365,58 @@ class _WalletReportsScreenState extends ConsumerState<WalletReportsScreen>
               ),
               data: (report) {
                 if (report.employees.isEmpty) {
-                  return const EmptyStateView(
-                    icon: Icons.people_outline_rounded,
-                    title: 'لا يوجد موظفون نشطون',
-                    subtitle: 'أضف حسابات الموظفين من لوحة الإدارة أولاً.',
+                  return EmptyStateView(
+                    icon: filters.hasActiveFilters
+                        ? Icons.filter_alt_off_outlined
+                        : Icons.people_outline_rounded,
+                    title: filters.hasActiveFilters
+                        ? 'لا توجد نتائج مطابقة للفلاتر'
+                        : 'لا يوجد موظفون مشمولون بالمحفظة',
+                    subtitle: filters.hasActiveFilters
+                        ? 'جرّب تخفيف الفلاتر أو مسحها لعرض جميع الموظفين.'
+                        : 'أضف حسابات الموظفين من لوحة الإدارة أولاً.',
                   );
                 }
 
                 return TabBarView(
                   controller: _tabController,
                   children: [
-                    // Tab 1: Overtime & Allowances
-                    RefreshIndicator(
+                    WalletReportTableView(
+                      report: report,
+                      isLeaves: false,
+                      sortBy: filters.sortBy,
+                      onSortChanged: (nextSort) {
+                        ref.read(walletReportFiltersProvider.notifier).state =
+                            filters.copyWith(sortBy: nextSort);
+                      },
+                      hintText:
+                          'اضغط على اسم أو صف أي موظف لعرض الأيام وتاريخ الإدخال والاعتماد.',
                       onRefresh: () async =>
                           ref.invalidate(walletTeamReportProvider),
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
-                        children: [
-                          Row(
-                            children: [
-                              _ReportKpiCard(
-                                label: 'إجمالي الإضافي',
-                                value: '${_nf.format(report.totalOvertime)} س',
-                                color: const Color(0xFF0284C7),
-                              ),
-                              const SizedBox(width: 8),
-                              _ReportKpiCard(
-                                label: 'البدلات',
-                                value: '${_nf.format(report.totalAllowances)} ج',
-                                color: const Color(0xFF15803D),
-                              ),
-                              const SizedBox(width: 8),
-                              _ReportKpiCard(
-                                label: 'الصافي',
-                                value: '${_nf.format(report.totalNetCash)} ج',
-                                color: const Color(0xFFD97706),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'اضغط على اسم أي موظف لعرض الأيام والتفاصيل وتاريخ الإدخال والاعتماد.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          for (final emp in report.employees)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Card(
-                                child: ListTile(
-                                  onTap: () => _openEmployeeDrillDown(
-                                    emp,
-                                    report.year,
-                                    report.month,
-                                    false,
-                                  ),
-                                  leading: CircleAvatar(
-                                    backgroundColor: const Color(0xFF0284C7)
-                                        .withValues(alpha: 0.12),
-                                    child: Text(
-                                      emp.fullName.isNotEmpty
-                                          ? emp.fullName.characters.first
-                                          : '?',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        color: Color(0xFF0284C7),
-                                      ),
-                                    ),
-                                  ),
-                                  title: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          emp.fullName,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ),
-                                      if (emp.pendingCount > 0)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 7,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFD97706)
-                                                .withValues(alpha: 0.14),
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
-                                          child: Text(
-                                            '${emp.pendingCount} بانتظار المراجعة',
-                                            style: const TextStyle(
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: Color(0xFFD97706),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  subtitle: Padding(
-                                    padding: const EdgeInsets.only(top: 4),
-                                    child: Wrap(
-                                      spacing: 10,
-                                      runSpacing: 4,
-                                      children: [
-                                        Text(
-                                          'كود: ${emp.employeeCode}',
-                                          style: const TextStyle(fontSize: 11.5),
-                                        ),
-                                        Text(
-                                          'إضافي: ${_nf.format(emp.monthOvertime)} س',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: Color(0xFF0284C7),
-                                          ),
-                                        ),
-                                        Text(
-                                          'بدلات: ${_nf.format(emp.monthAllowances)} ج',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: Color(0xFF15803D),
-                                          ),
-                                        ),
-                                        if (emp.monthBonuses > 0)
-                                          Text(
-                                            'مكافآت: ${_nf.format(emp.monthBonuses)} ج',
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              color: Color(0xFFD97706),
-                                            ),
-                                          ),
-                                        if (emp.monthDeductions > 0)
-                                          Text(
-                                            'خصم: ${_nf.format(emp.monthDeductions)} ج',
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              color: AppTheme.errorColor,
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                  trailing: const Icon(
-                                    Icons.chevron_left_rounded,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+                      onEmployeeTap: (emp) => _openEmployeeDrillDown(
+                        emp,
+                        report.year,
+                        report.month,
+                        false,
                       ),
                     ),
-                    // Tab 2: Leaves & Balances
-                    RefreshIndicator(
+                    WalletReportTableView(
+                      report: report,
+                      isLeaves: true,
+                      sortBy: filters.sortBy,
+                      onSortChanged: (nextSort) {
+                        ref.read(walletReportFiltersProvider.notifier).state =
+                            filters.copyWith(sortBy: nextSort);
+                      },
+                      hintText:
+                          'اضغط على أي موظف لعرض تواريخ الإجازات، اعتمادها، أو تعديل/إضافة أيام لرصيده.',
                       onRefresh: () async =>
                           ref.invalidate(walletTeamReportProvider),
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 30),
-                        children: [
-                          Row(
-                            children: [
-                              _ReportKpiCard(
-                                label: 'إجازات الشهر',
-                                value:
-                                    '${_nf.format(report.totalMonthLeaves)} ي',
-                                color: const Color(0xFF7C3AED),
-                              ),
-                              const SizedBox(width: 8),
-                              _ReportKpiCard(
-                                label: 'المسحوب (${report.year})',
-                                value:
-                                    '${_nf.format(report.totalYearLeavesUsed)} ي',
-                                color: const Color(0xFFEA580C),
-                              ),
-                              const SizedBox(width: 8),
-                              _ReportKpiCard(
-                                label: 'المتبقي الكلي',
-                                value:
-                                    '${_nf.format(report.totalYearLeavesRemaining)} ي',
-                                color: const Color(0xFF15803D),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'اضغط على أي موظف لعرض تواريخ الإجازات، اعتمادها، أو تعديل/إضافة أيام إلى رصيده.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF64748B),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          for (final emp in report.employees)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Card(
-                                child: ListTile(
-                                  onTap: () => _openEmployeeDrillDown(
-                                    emp,
-                                    report.year,
-                                    report.month,
-                                    true,
-                                  ),
-                                  leading: CircleAvatar(
-                                    backgroundColor: const Color(0xFF7C3AED)
-                                        .withValues(alpha: 0.12),
-                                    child: const Icon(
-                                      Icons.beach_access_rounded,
-                                      color: Color(0xFF7C3AED),
-                                      size: 20,
-                                    ),
-                                  ),
-                                  title: Text(
-                                    emp.fullName,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  subtitle: Padding(
-                                    padding: const EdgeInsets.only(top: 4),
-                                    child: Wrap(
-                                      spacing: 10,
-                                      runSpacing: 4,
-                                      children: [
-                                        Text(
-                                          'الرصيد: ${_nf.format(emp.annualLeaveBalance)} يوم',
-                                          style: const TextStyle(fontSize: 12),
-                                        ),
-                                        Text(
-                                          'الشهر: ${_nf.format(emp.monthLeaves)} يوم',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: Color(0xFF7C3AED),
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        Text(
-                                          'السنة: ${_nf.format(emp.yearLeavesUsed)} يوم',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: Color(0xFFEA580C),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  trailing: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: (emp.yearLeavesRemaining < 0
-                                              ? AppTheme.errorColor
-                                              : AppTheme.successColor)
-                                          .withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Text(
-                                      'باقي ${_nf.format(emp.yearLeavesRemaining)}',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 12,
-                                        color: emp.yearLeavesRemaining < 0
-                                            ? AppTheme.errorColor
-                                            : AppTheme.successColor,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
+                      onEmployeeTap: (emp) => _openEmployeeDrillDown(
+                        emp,
+                        report.year,
+                        report.month,
+                        true,
                       ),
                     ),
                   ],
@@ -564,47 +451,370 @@ class _FilterChipButton extends StatelessWidget {
   }
 }
 
-class _ReportKpiCard extends StatelessWidget {
-  const _ReportKpiCard({
-    required this.label,
-    required this.value,
-    required this.color,
+class _AdvancedFiltersSheet extends ConsumerStatefulWidget {
+  const _AdvancedFiltersSheet({
+    required this.initial,
+    required this.daysInMonth,
   });
 
-  final String label;
-  final String value;
-  final Color color;
+  final WalletReportFilters initial;
+  final int daysInMonth;
+
+  static Future<WalletReportFilters?> show(
+    BuildContext context, {
+    required WalletReportFilters initial,
+    required int daysInMonth,
+  }) {
+    return showModalBottomSheet<WalletReportFilters>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _AdvancedFiltersSheet(
+        initial: initial,
+        daysInMonth: daysInMonth,
+      ),
+    );
+  }
+
+  @override
+  ConsumerState<_AdvancedFiltersSheet> createState() =>
+      _AdvancedFiltersSheetState();
+}
+
+class _AdvancedFiltersSheetState extends ConsumerState<_AdvancedFiltersSheet> {
+  late Set<String> _roles;
+  late Set<String> _employeeIds;
+  late Set<WalletEntryType> _entryTypes;
+  int? _dayFrom;
+  int? _dayTo;
+  late bool _onlyWithEntries;
+  late String _sortBy;
+  late bool _includeDailyDetails;
+
+  static const _eligibleRoles = [
+    'worker',
+    'wallet_only',
+    'supervisor',
+    'shipping',
+    'admin',
+  ];
+
+  static const _sortOptions = [
+    'name_asc',
+    'overtime_desc',
+    'allowances_desc',
+    'net_desc',
+    'leaves_month_desc',
+    'leaves_remaining_asc',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _roles = Set<String>.from(widget.initial.roles);
+    _employeeIds = Set<String>.from(widget.initial.employeeIds);
+    _entryTypes = Set<WalletEntryType>.from(widget.initial.entryTypes);
+    _dayFrom = widget.initial.dayFrom;
+    _dayTo = widget.initial.dayTo;
+    _onlyWithEntries = widget.initial.onlyWithEntries;
+    _sortBy = widget.initial.sortBy;
+    _includeDailyDetails = widget.initial.includeDailyDetails;
+  }
+
+  void _reset() {
+    setState(() {
+      _roles.clear();
+      _employeeIds.clear();
+      _entryTypes.clear();
+      _dayFrom = null;
+      _dayTo = null;
+      _onlyWithEntries = false;
+      _sortBy = 'name_asc';
+      _includeDailyDetails = false;
+    });
+  }
+
+  void _apply() {
+    final result = WalletReportFilters(
+      search: widget.initial.search,
+      roles: _roles,
+      employeeIds: _employeeIds,
+      entryTypes: _entryTypes,
+      dayFrom: _dayFrom,
+      dayTo: _dayTo,
+      onlyWithEntries: _onlyWithEntries,
+      sortBy: _sortBy,
+      includeDailyDetails: _includeDailyDetails,
+    );
+    Navigator.of(context).pop(result);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          child: Column(
-            children: [
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: Color(0xFF64748B),
+    final allEmployeesAsync = ref.watch(walletReportAllEmployeesProvider);
+    final days = List<int>.generate(widget.daysInMonth, (i) => i + 1);
+
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.82,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      builder: (_, scrollController) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'فلاتر التقرير والطباعة والمشاركة',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: color,
+                TextButton(
+                  onPressed: _reset,
+                  child: const Text('إعادة ضبط'),
                 ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+            const Text(
+              'أي فلتر تطبقه هنا ينطبق تلقائياً على العرض والطباعة (PDF) وعلى روابط المشاركة المؤقتة.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+            ),
+            const Divider(height: 18),
+            Expanded(
+              child: ListView(
+                controller: scrollController,
+                children: [
+                  const Text(
+                    'الترتيب',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 6),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('sort_$_sortBy'),
+                    initialValue: _sortBy,
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      prefixIcon: Icon(Icons.sort_rounded),
+                    ),
+                    items: _sortOptions
+                        .map(
+                          (k) => DropdownMenuItem(
+                            value: k,
+                            child: Text(WalletReportFilters.sortLabel(k)),
+                          ),
+                        )
+                        .toList(growable: false),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _sortBy = v);
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'فترة الأيام داخل الشهر (اختياري)',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<int?>(
+                          key: ValueKey('day_from_$_dayFrom'),
+                          initialValue: _dayFrom,
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            labelText: 'من يوم',
+                          ),
+                          items: [
+                            const DropdownMenuItem<int?>(
+                              value: null,
+                              child: Text('بداية الشهر'),
+                            ),
+                            for (final d in days)
+                              DropdownMenuItem<int?>(
+                                value: d,
+                                child: Text('$d'),
+                              ),
+                          ],
+                          onChanged: (v) => setState(() => _dayFrom = v),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<int?>(
+                          key: ValueKey('day_to_$_dayTo'),
+                          initialValue: _dayTo,
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            labelText: 'إلى يوم',
+                          ),
+                          items: [
+                            const DropdownMenuItem<int?>(
+                              value: null,
+                              child: Text('نهاية الشهر'),
+                            ),
+                            for (final d in days)
+                              DropdownMenuItem<int?>(
+                                value: d,
+                                child: Text('$d'),
+                              ),
+                          ],
+                          onChanged: (v) => setState(() => _dayTo = v),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'أنواع البنود المضمنة',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final type in WalletEntryType.values)
+                        FilterChip(
+                          avatar: Icon(type.icon, size: 15, color: type.color),
+                          label: Text(type.label),
+                          selected: _entryTypes.contains(type),
+                          onSelected: (checked) {
+                            setState(() {
+                              if (checked) {
+                                _entryTypes.add(type);
+                              } else {
+                                _entryTypes.remove(type);
+                              }
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'الأدوار الوظيفية',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final roleKey in _eligibleRoles)
+                        FilterChip(
+                          label: Text(WalletReportFilters.roleLabel(roleKey)),
+                          selected: _roles.contains(roleKey),
+                          onSelected: (checked) {
+                            setState(() {
+                              if (checked) {
+                                _roles.add(roleKey);
+                              } else {
+                                _roles.remove(roleKey);
+                              }
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'إظهار أصحاب الحركات فقط',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text(
+                      'إخفاء الموظفين الذين رصيد حركاتهم صفر خلال الفترة المحددة',
+                    ),
+                    value: _onlyWithEntries,
+                    onChanged: (v) => setState(() => _onlyWithEntries = v),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'تضمين تفصيل الأيام في الطباعة (PDF)',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text(
+                      'إضافة جدول تفصيلي بحركات وتواريخ كل موظف أسفل الملخص المجمع',
+                    ),
+                    value: _includeDailyDetails,
+                    onChanged: (v) =>
+                        setState(() => _includeDailyDetails = v),
+                  ),
+                  const Divider(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'تحديد موظفين معينين (${_employeeIds.isEmpty ? 'الكل' : _employeeIds.length})',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ),
+                      if (_employeeIds.isNotEmpty)
+                        TextButton(
+                          onPressed: () =>
+                              setState(() => _employeeIds.clear()),
+                          child: const Text('إلغاء التحديد'),
+                        ),
+                    ],
+                  ),
+                  allEmployeesAsync.when(
+                    loading: () => const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                    error: (err, _) => Text(
+                      SupabaseErrorMapper.map(err).message,
+                      style: const TextStyle(color: AppTheme.errorColor),
+                    ),
+                    data: (emps) => Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final emp in emps)
+                          FilterChip(
+                            label: Text(
+                              '${emp.fullName} (${emp.employeeCode})',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            selected: _employeeIds.contains(emp.userId),
+                            onSelected: (checked) {
+                              setState(() {
+                                if (checked) {
+                                  _employeeIds.add(emp.userId);
+                                } else {
+                                  _employeeIds.remove(emp.userId);
+                                }
+                              });
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 10),
+            ElevatedButton.icon(
+              onPressed: _apply,
+              icon: const Icon(Icons.check_rounded),
+              label: const Text('تطبيق الفلاتر'),
+            ),
+          ],
         ),
       ),
     );
@@ -905,7 +1115,7 @@ class _EmployeeWalletDrillDownSheetState
             Row(
               children: [
                 ChoiceChip(
-                  label: Text('بنود الشهر (${_entries.length})'),
+                  label: Text('بنود الفترة (${_entries.length})'),
                   selected: !_showYearLeaves,
                   onSelected: (_) => setState(() => _showYearLeaves = false),
                 ),
@@ -1081,15 +1291,21 @@ class _EmployeeWalletDrillDownSheetState
 class _ShareLinksSheet extends ConsumerStatefulWidget {
   const _ShareLinksSheet({
     required this.report,
+    required this.activeFilters,
+    required this.employeeNames,
     required this.buildUrl,
   });
 
   final WalletTeamReport report;
+  final WalletReportFilters activeFilters;
+  final Map<String, String> employeeNames;
   final String Function(String token) buildUrl;
 
   static Future<void> show(
     BuildContext context, {
     required WalletTeamReport report,
+    required WalletReportFilters activeFilters,
+    required Map<String, String> employeeNames,
     required String Function(String token) buildUrl,
   }) {
     return showModalBottomSheet<void>(
@@ -1099,7 +1315,12 @@ class _ShareLinksSheet extends ConsumerStatefulWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => _ShareLinksSheet(report: report, buildUrl: buildUrl),
+      builder: (_) => _ShareLinksSheet(
+        report: report,
+        activeFilters: activeFilters,
+        employeeNames: employeeNames,
+        buildUrl: buildUrl,
+      ),
     );
   }
 
@@ -1129,6 +1350,7 @@ class _ShareLinksSheetState extends ConsumerState<_ShareLinksSheet> {
             durationHours: _durationHours,
             statusFilter: widget.report.statusFilter,
             title: _titleController.text,
+            filters: widget.activeFilters,
           );
       final url = widget.buildUrl(share.token);
       await Clipboard.setData(ClipboardData(text: url));
@@ -1138,7 +1360,7 @@ class _ShareLinksSheetState extends ConsumerState<_ShareLinksSheet> {
       _titleController.clear();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('تم إنشاء رابط المشاركة المؤقت ونسخه تلقائياً!'),
+          content: Text('تم إنشاء الرابط المؤقت بالبيانات المفلترة ونسخه تلقائياً!'),
           backgroundColor: AppTheme.successColor,
         ),
       );
@@ -1178,12 +1400,14 @@ class _ShareLinksSheetState extends ConsumerState<_ShareLinksSheet> {
   Widget build(BuildContext context) {
     final sharesAsync = ref.watch(walletReportSharesProvider);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final filterLabels = widget.activeFilters
+        .summaryLabels(employeeNames: widget.employeeNames);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
       child: DraggableScrollableSheet(
         expand: false,
-        initialChildSize: 0.78,
+        initialChildSize: 0.8,
         minChildSize: 0.45,
         maxChildSize: 0.94,
         builder: (_, scrollController) => ListView(
@@ -1204,8 +1428,40 @@ class _ShareLinksSheetState extends ConsumerState<_ShareLinksSheet> {
               ],
             ),
             const Text(
-              'أنشئ رابطاً مؤقتاً يُغلق تلقائياً بعد انتهاء الوقت المحدد، ويمكنك إلغاؤه فوراً في أي لحظة.',
+              'يتم قفل الفلاتر الحالية داخل الرابط على السيرفر، بحيث لا يرى المستلم إلا البيانات المفلترة فقط، ويُغلق الرابط تلقائياً بعد انتهاء الوقت المحدد.',
               style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0F9FF),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFBAE6FD)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'نطاق البيانات المحفوظ بالرابط (${widget.report.employees.length} موظف):',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF0369A1),
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    filterLabels.isEmpty
+                        ? 'بدون فلاتر إضافية • حالة البنود: ${WalletReportPdfGenerator.statusFilterLabel(widget.report.statusFilter)}'
+                        : '${WalletReportPdfGenerator.statusFilterLabel(widget.report.statusFilter)} • ${filterLabels.join(' • ')}',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF0C4A6E),
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -1269,7 +1525,9 @@ class _ShareLinksSheetState extends ConsumerState<_ShareLinksSheet> {
                     )
                   : const Icon(Icons.link_rounded),
               label: Text(
-                _creating ? 'جاري الإنشاء...' : 'إنشاء ونسخ الرابط المؤقت',
+                _creating
+                    ? 'جاري الإنشاء...'
+                    : 'إنشاء ونسخ الرابط المؤقت بالفلتر الحالي',
               ),
             ),
             const Divider(height: 24),
@@ -1292,6 +1550,8 @@ class _ShareLinksSheetState extends ConsumerState<_ShareLinksSheet> {
                   children: shares.map((s) {
                     final active = s.isActive;
                     final url = widget.buildUrl(s.token);
+                    final sFilters = s.filters
+                        .summaryLabels(employeeNames: widget.employeeNames);
                     return Card(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
@@ -1313,7 +1573,8 @@ class _ShareLinksSheetState extends ConsumerState<_ShareLinksSheet> {
                           ),
                         ),
                         subtitle: Text(
-                          '${s.reportTypeLabel}\n'
+                          '${s.reportTypeLabel}'
+                          '${sFilters.isNotEmpty ? ' • مفلتر: ${sFilters.join('، ')}' : ''}\n'
                           '${s.revokedAt != null ? 'مُلغى يدوياً' : (active ? 'ينتهي: ${AppDateFormatter.formatFull(s.expiresAt)}' : 'منتهي الصلاحية')}',
                           style: const TextStyle(fontSize: 11.5),
                         ),

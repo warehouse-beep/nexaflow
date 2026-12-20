@@ -129,6 +129,7 @@ class WalletRepository {
     required int year,
     required int month,
     String statusFilter = 'all_active',
+    WalletReportFilters filters = const WalletReportFilters(),
   }) async {
     try {
       final dynamic result = await _client.rpc(
@@ -137,12 +138,30 @@ class WalletRepository {
           'p_year': year,
           'p_month': month,
           'p_status_filter': statusFilter,
+          'p_filters': filters.toJson(),
         },
       );
       if (result is Map) {
         return WalletTeamReport.fromJson(Map<String, dynamic>.from(result));
       }
       throw const AppException('تعذر تحميل التقرير المجمع.');
+    } catch (error) {
+      throw SupabaseErrorMapper.map(error);
+    }
+  }
+
+  Future<List<WalletFilterEmployee>> listEmployeesForFilter() async {
+    try {
+      final dynamic result =
+          await _client.rpc('list_wallet_employees_for_filter');
+      if (result is! List) return const [];
+      return result
+          .map(
+            (e) => WalletFilterEmployee.fromJson(
+              Map<String, dynamic>.from(e as Map),
+            ),
+          )
+          .toList(growable: false);
     } catch (error) {
       throw SupabaseErrorMapper.map(error);
     }
@@ -195,6 +214,7 @@ class WalletRepository {
     required int durationHours,
     String statusFilter = 'all_active',
     String? title,
+    WalletReportFilters filters = const WalletReportFilters(),
   }) async {
     try {
       final dynamic result = await _client.rpc(
@@ -206,6 +226,7 @@ class WalletRepository {
           'p_duration_hours': durationHours,
           'p_status_filter': statusFilter,
           'p_title': title?.trim(),
+          'p_filters': filters.toJson(),
         },
       );
       if (result is Map) {

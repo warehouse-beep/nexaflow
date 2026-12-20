@@ -11,6 +11,7 @@ import '../../../core/widgets/empty_state_view.dart';
 import '../domain/wallet_entry.dart';
 import 'utils/wallet_report_pdf_generator.dart';
 import 'wallet_providers.dart';
+import 'widgets/wallet_report_table_view.dart';
 
 class SharedWalletReportScreen extends ConsumerStatefulWidget {
   const SharedWalletReportScreen({
@@ -30,14 +31,22 @@ class _SharedWalletReportScreenState
   static final NumberFormat _nf = NumberFormat('#,##0.##', 'en');
   bool _printing = false;
 
-  Future<void> _printReport(WalletTeamReport report, bool isLeaves) async {
+  Future<void> _printReport(
+    WalletTeamReport report,
+    bool isLeaves,
+    WalletReportFilters filters,
+  ) async {
     if (_printing) return;
     setState(() => _printing = true);
     try {
       final bytes = isLeaves
-          ? await WalletReportPdfGenerator.generateLeavesPdf(report: report)
+          ? await WalletReportPdfGenerator.generateLeavesPdf(
+              report: report,
+              includeDailyDetails: filters.includeDailyDetails,
+            )
           : await WalletReportPdfGenerator.generateOvertimeAllowancesPdf(
               report: report,
+              includeDailyDetails: filters.includeDailyDetails,
             );
       await Printing.layoutPdf(
         name: isLeaves
@@ -108,7 +117,7 @@ class _SharedWalletReportScreenState
                         title: 'لا توجد سجلات',
                         subtitle: showLeavesTab
                             ? 'لا توجد إجازات مسجلة خلال سنة $year.'
-                            : 'لا توجد بنود مسجلة في هذا الشهر.',
+                            : 'لا توجد بنود مسجلة في هذه الفترة.',
                       )
                     : ListView.builder(
                         controller: sc,
@@ -235,6 +244,7 @@ class _SharedWalletReportScreenState
         }
 
         final report = result.report!;
+        final lockedFilters = result.filters;
         final showOvertime = report.reportType == 'overtime_allowances' ||
             report.reportType == 'both';
         final showLeaves =
@@ -255,15 +265,17 @@ class _SharedWalletReportScreenState
                 if (showOvertime)
                   IconButton(
                     tooltip: 'طباعة الإضافي والبدلات PDF',
-                    onPressed:
-                        _printing ? null : () => _printReport(report, false),
+                    onPressed: _printing
+                        ? null
+                        : () => _printReport(report, false, lockedFilters),
                     icon: const Icon(Icons.picture_as_pdf_rounded),
                   ),
                 if (showLeaves)
                   IconButton(
                     tooltip: 'طباعة الإجازات والأرصدة PDF',
-                    onPressed:
-                        _printing ? null : () => _printReport(report, true),
+                    onPressed: _printing
+                        ? null
+                        : () => _printReport(report, true, lockedFilters),
                     icon: const Icon(Icons.print_rounded),
                   ),
               ],
@@ -311,114 +323,51 @@ class _SharedWalletReportScreenState
                     ],
                   ),
                 ),
+                WalletAppliedFiltersStrip(
+                  filters: lockedFilters,
+                  lockedLabel: 'نطاق مقفل من الإدارة:',
+                ),
                 Expanded(
-                  child: TabBarView(
-                    children: [
-                      if (showOvertime)
-                        _buildList(
-                          context,
-                          report,
-                          isLeaves: false,
+                  child: report.employees.isEmpty
+                      ? const EmptyStateView(
+                          icon: Icons.people_outline_rounded,
+                          title: 'لا توجد بيانات مطابقة',
+                          subtitle:
+                              'لا توجد سجلات موظفين ضمن النطاق المحدد في هذا الرابط.',
+                        )
+                      : TabBarView(
+                          children: [
+                            if (showOvertime)
+                              WalletReportTableView(
+                                report: report,
+                                isLeaves: false,
+                                hintText:
+                                    'اضغط على اسم أي موظف لعرض تفاصيل الأيام وتاريخ الإدخال الفعلي.',
+                                onEmployeeTap: (emp) => _showEmployeeDetails(
+                                  context,
+                                  emp,
+                                  false,
+                                  report.year,
+                                ),
+                              ),
+                            if (showLeaves)
+                              WalletReportTableView(
+                                report: report,
+                                isLeaves: true,
+                                hintText:
+                                    'اضغط على اسم أي موظف لعرض تواريخ الإجازات وتفاصيلها.',
+                                onEmployeeTap: (emp) => _showEmployeeDetails(
+                                  context,
+                                  emp,
+                                  true,
+                                  report.year,
+                                ),
+                              ),
+                          ],
                         ),
-                      if (showLeaves)
-                        _buildList(
-                          context,
-                          report,
-                          isLeaves: true,
-                        ),
-                    ],
-                  ),
                 ),
               ],
             ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildList(
-    BuildContext context,
-    WalletTeamReport report, {
-    required bool isLeaves,
-  }) {
-    return ListView.builder(
-      padding: const EdgeInsets.all(14),
-      itemCount: report.employees.length + 1,
-      itemBuilder: (_, index) {
-        if (index == 0) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Wrap(
-                  spacing: 16,
-                  runSpacing: 6,
-                  children: isLeaves
-                      ? [
-                          Text(
-                            'إجازات الشهر: ${_nf.format(report.totalMonthLeaves)} يوم',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          Text(
-                            'مسحوب السنة: ${_nf.format(report.totalYearLeavesUsed)} يوم',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          Text(
-                            'المتبقي الكلي: ${_nf.format(report.totalYearLeavesRemaining)} يوم',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.successColor,
-                            ),
-                          ),
-                        ]
-                      : [
-                          Text(
-                            'إجمالي الإضافي: ${_nf.format(report.totalOvertime)} ساعة',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0284C7),
-                            ),
-                          ),
-                          Text(
-                            'إجمالي البدلات: ${_nf.format(report.totalAllowances)} ج.م',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.successColor,
-                            ),
-                          ),
-                          Text(
-                            'الصافي الكلي: ${_nf.format(report.totalNetCash)} ج.م',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFFD97706),
-                            ),
-                          ),
-                        ],
-                ),
-              ),
-            ),
-          );
-        }
-
-        final emp = report.employees[index - 1];
-        return Card(
-          margin: const EdgeInsets.only(bottom: 8),
-          child: ListTile(
-            onTap: () =>
-                _showEmployeeDetails(context, emp, isLeaves, report.year),
-            title: Text(
-              '${emp.fullName} (${emp.employeeCode})',
-              style: const TextStyle(fontWeight: FontWeight.w800),
-            ),
-            subtitle: Text(
-              isLeaves
-                  ? 'الرصيد: ${_nf.format(emp.annualLeaveBalance)} • الشهر: ${_nf.format(emp.monthLeaves)} • المسحوب بالسنة: ${_nf.format(emp.yearLeavesUsed)} • المتبقي: ${_nf.format(emp.yearLeavesRemaining)} يوم'
-                  : 'إضافي: ${_nf.format(emp.monthOvertime)} س • بدلات: ${_nf.format(emp.monthAllowances)} ج • مكافآت: ${_nf.format(emp.monthBonuses)} ج • خصم: ${_nf.format(emp.monthDeductions)} ج',
-              style: const TextStyle(fontSize: 12),
-            ),
-            trailing: const Icon(Icons.chevron_left_rounded),
           ),
         );
       },

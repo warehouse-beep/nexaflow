@@ -256,12 +256,231 @@ class WalletEmployeeReport {
   }
 }
 
+class WalletFilterEmployee {
+  const WalletFilterEmployee({
+    required this.userId,
+    required this.fullName,
+    required this.employeeCode,
+    required this.role,
+  });
+
+  final String userId;
+  final String fullName;
+  final String employeeCode;
+  final String role;
+
+  factory WalletFilterEmployee.fromJson(Map<String, dynamic> json) {
+    return WalletFilterEmployee(
+      userId: json['user_id']?.toString() ?? '',
+      fullName: json['full_name']?.toString() ?? '',
+      employeeCode: json['employee_code']?.toString() ?? '',
+      role: json['role']?.toString() ?? 'worker',
+    );
+  }
+}
+
+class WalletReportFilters {
+  const WalletReportFilters({
+    this.search = '',
+    this.roles = const {},
+    this.employeeIds = const {},
+    this.entryTypes = const {},
+    this.dayFrom,
+    this.dayTo,
+    this.onlyWithEntries = false,
+    this.sortBy = 'name_asc',
+    this.includeDailyDetails = false,
+  });
+
+  final String search;
+  final Set<String> roles;
+  final Set<String> employeeIds;
+  final Set<WalletEntryType> entryTypes;
+  final int? dayFrom;
+  final int? dayTo;
+  final bool onlyWithEntries;
+  final String sortBy;
+  final bool includeDailyDetails;
+
+  static String roleLabel(String roleDb) {
+    switch (roleDb) {
+      case 'admin':
+        return 'مدير النظام';
+      case 'supervisor':
+        return 'مشرف';
+      case 'shipping':
+        return 'شحن';
+      case 'wallet_only':
+        return 'محفظة فقط';
+      default:
+        return 'موظف مخزن';
+    }
+  }
+
+  static String sortLabel(String sort) {
+    switch (sort) {
+      case 'overtime_desc':
+        return 'الأعلى إضافياً';
+      case 'allowances_desc':
+        return 'الأعلى بدلات';
+      case 'net_desc':
+        return 'الأعلى صافياً';
+      case 'leaves_month_desc':
+        return 'الأكثر إجازات بالشهر';
+      case 'leaves_remaining_asc':
+        return 'الأقل رصيداً متبقياً';
+      default:
+        return 'الاسم (أ - ي)';
+    }
+  }
+
+  bool get hasDateRange => dayFrom != null || dayTo != null;
+
+  bool get hasActiveFilters =>
+      search.trim().isNotEmpty ||
+      roles.isNotEmpty ||
+      employeeIds.isNotEmpty ||
+      entryTypes.isNotEmpty ||
+      hasDateRange ||
+      onlyWithEntries ||
+      sortBy != 'name_asc' ||
+      includeDailyDetails;
+
+  int get activeBadgeCount {
+    var count = 0;
+    if (roles.isNotEmpty) count++;
+    if (employeeIds.isNotEmpty) count++;
+    if (entryTypes.isNotEmpty) count++;
+    if (hasDateRange) count++;
+    if (onlyWithEntries) count++;
+    if (sortBy != 'name_asc') count++;
+    return count;
+  }
+
+  List<String> summaryLabels({Map<String, String>? employeeNames}) {
+    final items = <String>[];
+    if (search.trim().isNotEmpty) {
+      items.add('بحث: «${search.trim()}»');
+    }
+    if (employeeIds.isNotEmpty) {
+      if (employeeIds.length <= 2 && employeeNames != null) {
+        final names = employeeIds
+            .map((id) => employeeNames[id])
+            .whereType<String>()
+            .toList(growable: false);
+        items.add(
+          names.isNotEmpty
+              ? 'الموظفون: ${names.join('، ')}'
+              : 'موظفون محددون (${employeeIds.length})',
+        );
+      } else {
+        items.add('موظفون محددون (${employeeIds.length})');
+      }
+    }
+    if (roles.isNotEmpty) {
+      items.add('الأدوار: ${roles.map(roleLabel).join('، ')}');
+    }
+    if (entryTypes.isNotEmpty) {
+      items.add('البنود: ${entryTypes.map((e) => e.label).join('، ')}');
+    }
+    if (hasDateRange) {
+      final f = dayFrom ?? 1;
+      final t = dayTo ?? 31;
+      items.add('الفترة: من يوم $f إلى $t');
+    }
+    if (onlyWithEntries) {
+      items.add('أصحاب الحركات فقط');
+    }
+    if (sortBy != 'name_asc') {
+      items.add('الترتيب: ${sortLabel(sortBy)}');
+    }
+    if (includeDailyDetails) {
+      items.add('شامل تفصيل الأيام');
+    }
+    return items;
+  }
+
+  WalletReportFilters copyWith({
+    String? search,
+    Set<String>? roles,
+    Set<String>? employeeIds,
+    Set<WalletEntryType>? entryTypes,
+    int? dayFrom,
+    int? dayTo,
+    bool clearDateRange = false,
+    bool? onlyWithEntries,
+    String? sortBy,
+    bool? includeDailyDetails,
+  }) {
+    return WalletReportFilters(
+      search: search ?? this.search,
+      roles: roles ?? this.roles,
+      employeeIds: employeeIds ?? this.employeeIds,
+      entryTypes: entryTypes ?? this.entryTypes,
+      dayFrom: clearDateRange ? null : (dayFrom ?? this.dayFrom),
+      dayTo: clearDateRange ? null : (dayTo ?? this.dayTo),
+      onlyWithEntries: onlyWithEntries ?? this.onlyWithEntries,
+      sortBy: sortBy ?? this.sortBy,
+      includeDailyDetails: includeDailyDetails ?? this.includeDailyDetails,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      if (search.trim().isNotEmpty) 'search': search.trim(),
+      if (roles.isNotEmpty) 'roles': roles.toList(growable: false),
+      if (employeeIds.isNotEmpty)
+        'employee_ids': employeeIds.toList(growable: false),
+      if (entryTypes.isNotEmpty)
+        'entry_types': entryTypes.map((e) => e.dbValue).toList(growable: false),
+      if (dayFrom != null) 'day_from': dayFrom,
+      if (dayTo != null) 'day_to': dayTo,
+      if (onlyWithEntries) 'only_with_entries': true,
+      if (sortBy != 'name_asc') 'sort_by': sortBy,
+      if (includeDailyDetails) 'include_daily_details': true,
+    };
+  }
+
+  factory WalletReportFilters.fromJson(Map<String, dynamic>? json) {
+    if (json == null || json.isEmpty) return const WalletReportFilters();
+    final rawRoles = json['roles'];
+    final rawEmps = json['employee_ids'];
+    final rawTypes = json['entry_types'];
+    final rawFrom = json['day_from'];
+    final rawTo = json['day_to'];
+    return WalletReportFilters(
+      search: json['search']?.toString() ?? '',
+      roles: rawRoles is List
+          ? rawRoles.map((e) => e.toString()).toSet()
+          : const {},
+      employeeIds: rawEmps is List
+          ? rawEmps.map((e) => e.toString()).toSet()
+          : const {},
+      entryTypes: rawTypes is List
+          ? rawTypes
+              .map((e) => WalletEntryType.fromDb(e.toString()))
+              .toSet()
+          : const {},
+      dayFrom: rawFrom is num
+          ? rawFrom.toInt()
+          : int.tryParse(rawFrom?.toString() ?? ''),
+      dayTo: rawTo is num
+          ? rawTo.toInt()
+          : int.tryParse(rawTo?.toString() ?? ''),
+      onlyWithEntries: json['only_with_entries'] == true,
+      sortBy: json['sort_by']?.toString() ?? 'name_asc',
+      includeDailyDetails: json['include_daily_details'] == true,
+    );
+  }
+}
+
 class WalletTeamReport {
   const WalletTeamReport({
     required this.year,
     required this.month,
     required this.statusFilter,
     required this.reportType,
+    this.filters = const WalletReportFilters(),
     required this.employees,
   });
 
@@ -269,6 +488,7 @@ class WalletTeamReport {
   final int month;
   final String statusFilter;
   final String reportType;
+  final WalletReportFilters filters;
   final List<WalletEmployeeReport> employees;
 
   double get totalOvertime =>
@@ -289,11 +509,17 @@ class WalletTeamReport {
 
   factory WalletTeamReport.fromJson(Map<String, dynamic> json) {
     final rawEmps = json['employees'];
+    final rawFilters = json['filters'];
     return WalletTeamReport(
       year: (json['year'] as num).toInt(),
       month: (json['month'] as num).toInt(),
       statusFilter: json['status_filter']?.toString() ?? 'all_active',
       reportType: json['report_type']?.toString() ?? 'both',
+      filters: rawFilters is Map
+          ? WalletReportFilters.fromJson(
+              Map<String, dynamic>.from(rawFilters),
+            )
+          : const WalletReportFilters(),
       employees: rawEmps is List
           ? rawEmps
               .map(
@@ -316,6 +542,7 @@ class WalletReportShare {
     required this.reportYear,
     required this.reportMonth,
     required this.statusFilter,
+    this.filters = const WalletReportFilters(),
     required this.expiresAt,
     this.revokedAt,
     required this.createdAt,
@@ -328,6 +555,7 @@ class WalletReportShare {
   final int reportYear;
   final int reportMonth;
   final String statusFilter;
+  final WalletReportFilters filters;
   final DateTime expiresAt;
   final DateTime? revokedAt;
   final DateTime createdAt;
@@ -348,6 +576,7 @@ class WalletReportShare {
 
   factory WalletReportShare.fromJson(Map<String, dynamic> json) {
     final rawRevoked = json['revoked_at']?.toString();
+    final rawFilters = json['filters'];
     return WalletReportShare(
       id: json['id']?.toString() ?? '',
       token: json['token']?.toString() ?? '',
@@ -356,6 +585,11 @@ class WalletReportShare {
       reportYear: (json['report_year'] as num).toInt(),
       reportMonth: (json['report_month'] as num).toInt(),
       statusFilter: json['status_filter']?.toString() ?? 'all_active',
+      filters: rawFilters is Map
+          ? WalletReportFilters.fromJson(
+              Map<String, dynamic>.from(rawFilters),
+            )
+          : const WalletReportFilters(),
       expiresAt: DateTime.parse(json['expires_at'].toString()),
       revokedAt: rawRevoked != null && rawRevoked.isNotEmpty
           ? DateTime.tryParse(rawRevoked)
@@ -370,12 +604,14 @@ class SharedWalletReportResult {
     required this.status,
     this.title,
     this.expiresAt,
+    this.filters = const WalletReportFilters(),
     this.report,
   });
 
   final String status; // 'ok' | 'expired' | 'revoked' | 'invalid'
   final String? title;
   final DateTime? expiresAt;
+  final WalletReportFilters filters;
   final WalletTeamReport? report;
 
   factory SharedWalletReportResult.fromJson(Map<String, dynamic> json) {
@@ -385,11 +621,17 @@ class SharedWalletReportResult {
         : null;
     final rawExp =
         shareMap?['expires_at']?.toString() ?? json['expires_at']?.toString();
+    final rawFilters = shareMap?['filters'];
     return SharedWalletReportResult(
       status: status,
       title: shareMap?['title']?.toString(),
       expiresAt:
           rawExp != null && rawExp.isNotEmpty ? DateTime.tryParse(rawExp) : null,
+      filters: rawFilters is Map
+          ? WalletReportFilters.fromJson(
+              Map<String, dynamic>.from(rawFilters),
+            )
+          : const WalletReportFilters(),
       report: status == 'ok' && json['report'] is Map
           ? WalletTeamReport.fromJson(
               Map<String, dynamic>.from(json['report'] as Map),

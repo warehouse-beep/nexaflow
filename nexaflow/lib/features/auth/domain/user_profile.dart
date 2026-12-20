@@ -34,6 +34,9 @@ class UserProfile {
   final double annualLeaveBalance;
 
   bool get isWalletOnly => role == UserRole.walletOnly;
+  bool get isViewer => role == UserRole.viewer;
+  bool get canUseWallet => !isViewer;
+  bool get canAddWarehouseTasks => !isWalletOnly && !isViewer;
   bool get canManageWorkOrdersAndItems => role.canManageWorkOrdersAndItems;
   bool get canAccessReports =>
       !isWalletOnly && (role == UserRole.admin || canViewReports);
@@ -74,7 +77,7 @@ class UserProfile {
   }
 
   bool canEditLog(String logCreatedBy) {
-    if (isWalletOnly) return false;
+    if (isWalletOnly || isViewer) return false;
     if (role == UserRole.admin || editLogsScope == LogEditScope.all) {
       return true;
     }

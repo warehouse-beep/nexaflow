@@ -96,9 +96,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return '/feed';
       }
 
+      if (location.startsWith('/add-task') && !profile.canAddWarehouseTasks) {
+        return '/feed';
+      }
+
+      if (location == '/wallet' && !profile.canUseWallet) {
+        return '/feed';
+      }
+
       if (location.startsWith('/wallet-reports') &&
           !profile.canAccessWalletReports) {
-        return '/wallet';
+        return profile.canUseWallet ? '/wallet' : '/feed';
       }
 
       return null;

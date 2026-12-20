@@ -34,14 +34,25 @@ final walletReportStatusFilterProvider = StateProvider<String>((ref) {
   return 'all_active';
 });
 
+final walletReportFiltersProvider = StateProvider<WalletReportFilters>((ref) {
+  return const WalletReportFilters();
+});
+
+final walletReportAllEmployeesProvider =
+    FutureProvider.autoDispose<List<WalletFilterEmployee>>((ref) async {
+  return ref.read(walletRepositoryProvider).listEmployeesForFilter();
+});
+
 final walletTeamReportProvider =
     FutureProvider.autoDispose<WalletTeamReport>((ref) async {
   final month = ref.watch(walletReportMonthProvider);
   final statusFilter = ref.watch(walletReportStatusFilterProvider);
+  final filters = ref.watch(walletReportFiltersProvider);
   return ref.read(walletRepositoryProvider).fetchTeamReport(
         year: month.year,
         month: month.month,
         statusFilter: statusFilter,
+        filters: filters,
       );
 });
 

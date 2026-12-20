@@ -88,7 +88,8 @@ enum UserRole {
   supervisor('supervisor', 'مشرف المخازن'),
   shipping('shipping', 'مسؤول الشحن'),
   worker('worker', 'موظف مخزن'),
-  walletOnly('wallet_only', 'فرد مخزن (محفظة فقط)');
+  walletOnly('wallet_only', 'فرد مخزن (محفظة فقط)'),
+  viewer('viewer', 'مشاهد (قراءة فقط وخارج المحفظة)');
 
   const UserRole(this.dbValue, this.label);
   final String dbValue;
@@ -100,6 +101,7 @@ enum UserRole {
       this == UserRole.shipping;
 
   bool get isWalletOnly => this == UserRole.walletOnly;
+  bool get isViewer => this == UserRole.viewer;
 
   static UserRole fromDb(String value) {
     return UserRole.values.firstWhere(
