@@ -45,6 +45,8 @@ class ArenaRealtimeService {
   bool _lobbySubscribed = false;
   bool _matchSubscribed = false;
   ArenaOpenRoom? _hostedRoom;
+  final Map<String, ArenaOpenRoom> _broadcastRooms = {};
+  Timer? _hostHeartbeat;
 
   final StreamController<List<ArenaOpenRoom>> _roomsController =
       StreamController<List<ArenaOpenRoom>>.broadcast();
@@ -63,11 +65,62 @@ class ArenaRealtimeService {
           .onPresenceSync((_) {
             _emitPresenceRooms();
           })
+          .onPresenceJoin((_) {
+            _emitPresenceRooms();
+          })
+          .onPresenceLeave((_) {
+            _emitPresenceRooms();
+          })
+          .onBroadcast(
+            event: 'request_rooms',
+            callback: (_) {
+              final hosted = _hostedRoom;
+              if (hosted != null && _lobbySubscribed && _lobbyChannel != null) {
+                _lobbyChannel!.sendBroadcastMessage(
+                  event: 'room_announce',
+                  payload: _freshRoomPayload(hosted),
+                );
+              }
+            },
+          )
+          .onBroadcast(
+            event: 'room_announce',
+            callback: (payload) {
+              final data = _unwrapBroadcast(payload);
+              if (data['id'] != null) {
+                final room = ArenaOpenRoom.fromJson(data);
+                _broadcastRooms[room.id] = room;
+                _emitPresenceRooms();
+              }
+            },
+          )
+          .onBroadcast(
+            event: 'room_close',
+            callback: (payload) {
+              final data = _unwrapBroadcast(payload);
+              final id = data['id']?.toString();
+              if (id != null) {
+                _broadcastRooms.remove(id);
+                _emitPresenceRooms();
+              }
+            },
+          )
           .subscribe((status, error) async {
             if (status == RealtimeSubscribeStatus.subscribed) {
               _lobbySubscribed = true;
+              try {
+                await _lobbyChannel?.sendBroadcastMessage(
+                  event: 'request_rooms',
+                  payload: {'ts': DateTime.now().millisecondsSinceEpoch},
+                );
+              } catch (_) {}
               if (_hostedRoom != null) {
-                await _lobbyChannel?.track(_hostedRoom!.toJson());
+                final data = _freshRoomPayload(_hostedRoom!);
+                await _lobbyChannel?.track(data);
+                await _lobbyChannel?.sendBroadcastMessage(
+                  event: 'room_announce',
+                  payload: data,
+                );
               }
               _emitPresenceRooms();
             }
@@ -79,11 +132,28 @@ class ArenaRealtimeService {
     }
   }
 
+  Map<String, dynamic> _unwrapBroadcast(Map<String, dynamic> raw) {
+    final inner = raw['payload'];
+    if (inner is Map) {
+      return Map<String, dynamic>.from(inner);
+    }
+    return raw;
+  }
+
+  Map<String, dynamic> _freshRoomPayload(ArenaOpenRoom room) {
+    final map = room.toJson();
+    map['updatedAtMs'] = DateTime.now().millisecondsSinceEpoch;
+    return map;
+  }
+
   void _emitPresenceRooms() {
     final ch = _lobbyChannel;
     if (ch == null || _roomsController.isClosed) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    _broadcastRooms.removeWhere((_, r) => nowMs - r.updatedAtMs > 25000);
+
+    final map = <String, ArenaOpenRoom>{..._broadcastRooms};
     final states = ch.presenceState();
-    final map = <String, ArenaOpenRoom>{};
     for (final s in states) {
       for (final p in s.presences) {
         final raw = p.payload;
@@ -103,18 +173,49 @@ class ArenaRealtimeService {
 
   Future<void> publishHostedRoom(ArenaOpenRoom room) async {
     _hostedRoom = room;
-    if (_lobbyChannel != null && _lobbySubscribed) {
+    _hostHeartbeat?.cancel();
+    _hostHeartbeat = Timer.periodic(const Duration(seconds: 6), (_) async {
+      final hosted = _hostedRoom;
+      if (hosted == null || _lobbyChannel == null || !_lobbySubscribed) return;
+      final data = _freshRoomPayload(hosted);
       try {
-        await _lobbyChannel!.track(room.toJson());
+        await _lobbyChannel!.track(data);
+        await _lobbyChannel!.sendBroadcastMessage(
+          event: 'room_announce',
+          payload: data,
+        );
+      } catch (_) {}
+    });
+
+    if (_lobbyChannel != null && _lobbySubscribed) {
+      final data = _freshRoomPayload(room);
+      try {
+        await _lobbyChannel!.track(data);
+        await _lobbyChannel!.sendBroadcastMessage(
+          event: 'room_announce',
+          payload: data,
+        );
       } catch (_) {}
     }
     _emitPresenceRooms();
   }
 
   Future<void> unpublishHostedRoom() async {
+    _hostHeartbeat?.cancel();
+    _hostHeartbeat = null;
+    final closedId = _hostedRoom?.id;
     _hostedRoom = null;
+    if (closedId != null) {
+      _broadcastRooms.remove(closedId);
+    }
     if (_lobbyChannel != null && _lobbySubscribed) {
       try {
+        if (closedId != null) {
+          await _lobbyChannel!.sendBroadcastMessage(
+            event: 'room_close',
+            payload: {'id': closedId},
+          );
+        }
         await _lobbyChannel!.untrack();
       } catch (_) {}
     }
@@ -122,6 +223,8 @@ class ArenaRealtimeService {
   }
 
   Future<void> disconnectLobby() async {
+    _hostHeartbeat?.cancel();
+    _hostHeartbeat = null;
     _lobbySubscribed = false;
     final ch = _lobbyChannel;
     _lobbyChannel = null;
@@ -141,13 +244,13 @@ class ArenaRealtimeService {
           .onBroadcast(
             event: 'state',
             callback: (payload) {
-              onRemoteState?.call(payload);
+              onRemoteState?.call(_unwrapBroadcast(payload));
             },
           )
           .onBroadcast(
             event: 'fire',
             callback: (payload) {
-              onRemoteFire?.call(payload);
+              onRemoteFire?.call(_unwrapBroadcast(payload));
             },
           )
           .subscribe((status, error) {

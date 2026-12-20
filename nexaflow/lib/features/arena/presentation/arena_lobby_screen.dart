@@ -28,6 +28,7 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
   ArenaProfile _profile = ArenaProfile.defaults;
   bool _loadingProfile = true;
   bool _seededEmployeeName = false;
+  bool _autoRotateFallback = true;
 
   String _categoryKey = arenaNameCategories.first.key;
   int _selectedLevelIndex = 0;
@@ -105,6 +106,7 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
   }
 
   Future<void> _launchMatch(ArenaOpenRoom room, {bool asHost = false}) async {
+    _enterLandscapeMode();
     final playerName = _effectivePlayerName();
     if (_nameController.text.trim().isEmpty) {
       _nameController.text = playerName;
@@ -290,72 +292,98 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
             surface: Color(0xFF0F172A),
           ),
         ),
-        child: Scaffold(
-          appBar: AppBar(
-            toolbarHeight: 46,
-            backgroundColor: const Color(0xFF0B1322),
-            title: const Text(
-              'ساحة الإقصاء — مصنع بستانا المجمد',
-              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
-            ),
-            actions: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Chip(
-                  backgroundColor: const Color(0xFF1E293B),
-                  side: const BorderSide(color: Color(0xFFF59E0B)),
-                  label: Text(
-                    '🪙 ${_profile.coins} · 🏆 ${_profile.wins}',
-                    style: const TextStyle(
-                      color: Color(0xFFFDE047),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
+        child: LayoutBuilder(
+          builder: (context, outerConstraints) {
+            final isPortrait =
+                outerConstraints.maxHeight > outerConstraints.maxWidth;
+            final rotateFallback = isPortrait && _autoRotateFallback;
+            return RotatedBox(
+              quarterTurns: rotateFallback ? 1 : 0,
+              child: Scaffold(
+                appBar: AppBar(
+                  primary: !rotateFallback,
+                  toolbarHeight: 46,
+                  backgroundColor: const Color(0xFF0B1322),
+                  title: const Text(
+                    'ساحة الإقصاء — مصنع بستانا المجمد',
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
                   ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'فتح نسخة المتصفح الكاملة',
-                onPressed: () async {
-                  final ok = await ArenaRealtimeService.launchWebArena(
-                    playerName: _effectivePlayerName(),
-                    stageIdx: _selectedStageIdx,
-                  );
-                  if (!ok) {
-                    _showSnack('تعذر فتح رابط المتصفح الخارجي');
-                  }
-                },
-                icon: const Icon(Icons.open_in_browser_rounded),
-              ),
-            ],
-            bottom: TabBar(
-              controller: _tabController,
-              indicatorColor: const Color(0xFF10B981),
-              labelStyle: const TextStyle(fontWeight: FontWeight.w800),
-              tabs: const [
-                Tab(text: 'الغرف المفتوحة'),
-                Tab(text: 'إنشاء غرفة'),
-                Tab(text: 'المتجر والترسانة'),
-              ],
-            ),
-          ),
-          body: _loadingProfile
-              ? const Center(child: CircularProgressIndicator())
-              : Column(
-                  children: [
-                    _buildIdentityBar(),
-                    Expanded(
-                      child: TabBarView(
-                        controller: _tabController,
-                        children: [
-                          _buildOpenRoomsTab(),
-                          _buildCreateRoomTab(),
-                          _buildShopTab(),
-                        ],
+                  actions: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Chip(
+                        backgroundColor: const Color(0xFF1E293B),
+                        side: const BorderSide(color: Color(0xFFF59E0B)),
+                        label: Text(
+                          '🪙 ${_profile.coins} · 🏆 ${_profile.wins}',
+                          style: const TextStyle(
+                            color: Color(0xFFFDE047),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                          ),
+                        ),
                       ),
                     ),
+                    IconButton(
+                      tooltip: 'تدوير الشاشة أفقياً',
+                      onPressed: () {
+                        _enterLandscapeMode();
+                        setState(
+                          () => _autoRotateFallback = !_autoRotateFallback,
+                        );
+                      },
+                      icon: Icon(
+                        Icons.screen_rotation_rounded,
+                        color: rotateFallback
+                            ? const Color(0xFF38BDF8)
+                            : Colors.white,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'فتح نسخة المتصفح الكاملة',
+                      onPressed: () async {
+                        final ok = await ArenaRealtimeService.launchWebArena(
+                          playerName: _effectivePlayerName(),
+                          stageIdx: _selectedStageIdx,
+                        );
+                        if (!ok) {
+                          _showSnack('تعذر فتح رابط المتصفح الخارجي');
+                        }
+                      },
+                      icon: const Icon(Icons.open_in_browser_rounded),
+                    ),
                   ],
+                  bottom: TabBar(
+                    controller: _tabController,
+                    indicatorColor: const Color(0xFF10B981),
+                    labelStyle: const TextStyle(fontWeight: FontWeight.w800),
+                    tabs: const [
+                      Tab(text: 'الغرف المفتوحة'),
+                      Tab(text: 'إنشاء غرفة'),
+                      Tab(text: 'المتجر والترسانة'),
+                    ],
+                  ),
                 ),
+                body: _loadingProfile
+                    ? const Center(child: CircularProgressIndicator())
+                    : Column(
+                        children: [
+                          _buildIdentityBar(),
+                          Expanded(
+                            child: TabBarView(
+                              controller: _tabController,
+                              children: [
+                                _buildOpenRoomsTab(),
+                                _buildCreateRoomTab(),
+                                _buildShopTab(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            );
+          },
         ),
       ),
     );

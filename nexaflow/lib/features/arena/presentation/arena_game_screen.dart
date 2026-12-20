@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/utils/feedback_service.dart';
+import '../data/arena_audio_service.dart';
 import '../data/arena_service.dart';
 import '../domain/arena_models.dart';
 import 'arena_painter.dart';
@@ -37,6 +38,9 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
   final math.Random _rng = math.Random();
   late final Ticker _ticker;
   final FocusNode _focusNode = FocusNode();
+  final ArenaAudioService _audio = ArenaAudioService();
+  bool _muted = false;
+  bool _autoRotateFallback = true;
 
   late ArenaProfile _profile;
   late ArenaStage _stage;
@@ -636,6 +640,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
               }
             }
             _spawnParticles(pk.x, pk.y, const Color(0xFFFDE047), 6, 100);
+            if (ent.isPlayer) _audio.playPickup();
             _pickups.removeAt(i);
           }
         }
@@ -897,6 +902,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
     }
 
     if (ent.isPlayer) {
+      _audio.playShot(w.slot, suppressed: w.suppressed);
       widget.realtimeService.sendMatchBroadcast('fire', {
         'peerId': _peerId,
         'wpnId': w.id,
@@ -915,6 +921,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
     if (ent.reloadTimer > 0 || ent.ammo[ent.wpnIdx] >= w.mag) return;
     ent.reloadTimer = w.reload;
     if (ent.isPlayer) {
+      _audio.playReload();
       _addFloatText(ent.x, ent.y - 26, 'جاري التعبئة...', const Color(0xFFCBD5E1));
     }
   }
@@ -945,6 +952,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
     if (attackerId == _peerId) {
       _hitMarkerTimer = 0.14;
       _hitMarkerKill = target.hp <= 0;
+      _audio.playHit(isKill: target.hp <= 0);
     }
 
     if (target.hp <= 0) {
@@ -1282,6 +1290,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
       }
     }
     _airDrops.add(ArenaAirDrop(x: x, y: y));
+    _audio.playAirDrop();
     _addKillFeed('🎁 إنزال جوي: هدية تهبط وسط الساحة!');
   }
 
@@ -1317,7 +1326,10 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
       label = 'هدية: إمداد مخازن (+2 بالتة +إسعاف)!';
     }
     _spawnParticles(ent.x, ent.y, const Color(0xFFFBBF24), 18, 220);
-    if (ent.isPlayer) _addFloatText(ent.x, ent.y - 30, label, const Color(0xFFFDE047));
+    if (ent.isPlayer) {
+      _audio.playPickup();
+      _addFloatText(ent.x, ent.y - 30, label, const Color(0xFFFDE047));
+    }
     _addKillFeed('${ent.name} التقط هدية الإنزال الجوي!');
   }
 
@@ -1359,6 +1371,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
   void dispose() {
     _ticker.dispose();
     _focusNode.dispose();
+    _audio.dispose();
     widget.realtimeService.onRemoteState = null;
     widget.realtimeService.onRemoteFire = null;
     widget.realtimeService.disconnectMatch();
@@ -1414,17 +1427,26 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
           }
         },
         child: LayoutBuilder(
-          builder: (context, constraints) {
-            _viewportSize = Size(constraints.maxWidth, constraints.maxHeight);
-            final shakeOff = _shakeTime > 0
-                ? Offset(
-                    (_rng.nextDouble() - 0.5) * _shakeMag * 2,
-                    (_rng.nextDouble() - 0.5) * _shakeMag * 2,
-                  )
-                : Offset.zero;
+          builder: (context, outerConstraints) {
+            final isPortrait = outerConstraints.maxHeight > outerConstraints.maxWidth;
+            final rotateFallback = isPortrait && _autoRotateFallback;
+            return RotatedBox(
+              quarterTurns: rotateFallback ? 1 : 0,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  _viewportSize = Size(constraints.maxWidth, constraints.maxHeight);
+                  final topPad = rotateFallback
+                      ? 8.0
+                      : (MediaQuery.paddingOf(context).top + 6);
+                  final shakeOff = _shakeTime > 0
+                      ? Offset(
+                          (_rng.nextDouble() - 0.5) * _shakeMag * 2,
+                          (_rng.nextDouble() - 0.5) * _shakeMag * 2,
+                        )
+                      : Offset.zero;
 
-            return Stack(
-              children: [
+                  return Stack(
+                    children: [
                 // Canvas + Mouse Aiming
                 Positioned.fill(
                   child: MouseRegion(
@@ -1475,7 +1497,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
 
                 // Top HUD
                 Positioned(
-                  top: MediaQuery.paddingOf(context).top + 6,
+                  top: topPad,
                   left: 10,
                   right: 10,
                   child: Wrap(
@@ -1509,6 +1531,45 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
                               backgroundColor: const Color(0xCC0F172A),
                               minimumSize: const Size(36, 36),
                             ),
+                            tooltip: _muted ? 'تفعيل الصوت' : 'كتم الصوت',
+                            onPressed: () {
+                              setState(() {
+                                _muted = !_muted;
+                                _audio.muted = _muted;
+                              });
+                            },
+                            icon: Icon(
+                              _muted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                              size: 18,
+                              color: _muted ? const Color(0xFFF87171) : const Color(0xFF6EE7B7),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton.filled(
+                            style: IconButton.styleFrom(
+                              backgroundColor: const Color(0xCC0F172A),
+                              minimumSize: const Size(36, 36),
+                            ),
+                            tooltip: 'تدوير الشاشة',
+                            onPressed: () {
+                              SystemChrome.setPreferredOrientations(const [
+                                DeviceOrientation.landscapeLeft,
+                                DeviceOrientation.landscapeRight,
+                              ]);
+                              setState(() => _autoRotateFallback = !_autoRotateFallback);
+                            },
+                            icon: Icon(
+                              Icons.screen_rotation_rounded,
+                              size: 18,
+                              color: rotateFallback ? const Color(0xFF38BDF8) : Colors.white,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton.filled(
+                            style: IconButton.styleFrom(
+                              backgroundColor: const Color(0xCC0F172A),
+                              minimumSize: const Size(36, 36),
+                            ),
                             onPressed: () => setState(() => _paused = !_paused),
                             icon: const Icon(Icons.pause_rounded, size: 18, color: Colors.white),
                           ),
@@ -1521,7 +1582,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
                 // Kill feed
                 if (_killFeed.isNotEmpty)
                   Positioned(
-                    top: MediaQuery.paddingOf(context).top + 54,
+                    top: topPad + 48,
                     left: 12,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1768,6 +1829,9 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
                     ),
                   ),
               ],
+            );
+                },
+              ),
             );
           },
         ),

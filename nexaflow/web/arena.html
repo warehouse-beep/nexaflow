@@ -739,6 +739,7 @@
       <div class="hud-group">
         <button id="inviteInGameBtn" class="icon-btn" type="button">دعوة الفريق</button>
         <button id="muteBtn" class="icon-btn" type="button">الصوت: مفعل</button>
+        <button id="rotateBtn" class="icon-btn" type="button">تدوير أفقياً</button>
         <button id="pauseBtn" class="icon-btn" type="button">إيقاف</button>
       </div>
     </div>
@@ -1673,6 +1674,7 @@
 
       // ---------- Audio Synth ----------
       let audioCtx = null;
+      let audioUnlocked = false;
       let soundEnabled = true;
 
       function ensureAudio() {
@@ -1681,9 +1683,25 @@
           const Ctx = window.AudioContext || window.webkitAudioContext;
           if (Ctx) audioCtx = new Ctx();
         }
-        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        if (audioCtx && !audioUnlocked) {
+          try {
+            const b = audioCtx.createBuffer(1, 1, 22050);
+            const s = audioCtx.createBufferSource();
+            s.buffer = b;
+            s.connect(audioCtx.destination);
+            s.start(0);
+            audioUnlocked = true;
+          } catch (_) {}
+        }
         return audioCtx;
       }
+
+      ['pointerdown', 'touchstart', 'keydown'].forEach((evt) => {
+        window.addEventListener(evt, () => { ensureAudio(); }, { passive: true });
+      });
 
       function playTone(freq, endFreq, dur, type = 'triangle', gainVal = 0.08) {
         const ctxA = ensureAudio();
@@ -1843,6 +1861,7 @@
       const medkitBtn = document.getElementById('medkitBtn');
       const inviteInGameBtn = document.getElementById('inviteInGameBtn');
       const muteBtn = document.getElementById('muteBtn');
+      const rotateBtn = document.getElementById('rotateBtn');
       const pauseBtn = document.getElementById('pauseBtn');
       const touchClimbBtn = document.getElementById('touchClimbBtn');
       const touchStealthBtn = document.getElementById('touchStealthBtn');
@@ -2214,6 +2233,8 @@
       }
 
       async function joinRoom(room) {
+        ensureAudio();
+        _autoRotateMobile();
         currentRoom = room;
         const stIdx = clamp(Number(room.stage) || 0, 0, STAGES.length - 1);
         const st = STAGES[stIdx] || STAGES[0];
@@ -2796,19 +2817,21 @@
         };
       }
 
-      function _autoRotateMobile() {
+      function _autoRotateMobile(force = false) {
         try {
-          if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
-            const el = document.documentElement;
-            if (!document.fullscreenElement && el.requestFullscreen) {
-              el.requestFullscreen().then(() => {
-                if (screen.orientation && screen.orientation.lock) {
-                  screen.orientation.lock('landscape').catch(() => {});
-                }
-              }).catch(() => {});
-            } else if (screen.orientation && screen.orientation.lock) {
+          const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+          const isPortrait = window.innerHeight > window.innerWidth;
+          if (!force && !isTouch && !isPortrait) return;
+          const el = document.documentElement;
+          const tryLock = () => {
+            if (screen.orientation && screen.orientation.lock) {
               screen.orientation.lock('landscape').catch(() => {});
             }
+          };
+          if (!document.fullscreenElement && el.requestFullscreen) {
+            el.requestFullscreen().then(tryLock).catch(tryLock);
+          } else {
+            tryLock();
           }
         } catch (_) {}
       }
@@ -4479,11 +4502,11 @@
       tabBtns.forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
       refreshRoomsBtn.addEventListener('click', refreshOpenRooms);
       quickCreateBtn.addEventListener('click', () => switchTab('create'));
-      quickPlayBtn.addEventListener('click', async () => { await createOpenRoom(false); startMatch(); });
+      quickPlayBtn.addEventListener('click', async () => { ensureAudio(); _autoRotateMobile(); await createOpenRoom(false); startMatch(); });
       createAndInviteBtn.addEventListener('click', () => createOpenRoom(true));
       copyRoomInviteBtn.addEventListener('click', copyCurrentInvite);
       closeRoomBtn.addEventListener('click', closeCurrentRoom);
-      startBtn.addEventListener('click', async () => { if (!currentRoom) await createOpenRoom(false); startMatch(); });
+      startBtn.addEventListener('click', async () => { ensureAudio(); _autoRotateMobile(); if (!currentRoom) await createOpenRoom(false); startMatch(); });
 
       categorySelect.addEventListener('change', () => { playerNameInput.value = pickRandomName(categorySelect.value); });
       rollNameBtn.addEventListener('click', () => { playerNameInput.value = pickRandomName(categorySelect.value); });
@@ -4540,7 +4563,12 @@
       wpnButtons.forEach(btn => btn.addEventListener('click', () => { const p = getPlayer(); if (p) switchWeapon(p, Number(btn.dataset.slot)); }));
       inviteInGameBtn.addEventListener('click', copyCurrentInvite);
       copyInvitePauseBtn.addEventListener('click', copyCurrentInvite);
-      muteBtn.addEventListener('click', () => { soundEnabled = !soundEnabled; muteBtn.textContent = soundEnabled ? 'الصوت: مفعل' : 'الصوت: صامت'; });
+      muteBtn.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        if (soundEnabled) ensureAudio();
+        muteBtn.textContent = soundEnabled ? 'الصوت: مفعل' : 'الصوت: صامت';
+      });
+      rotateBtn.addEventListener('click', () => _autoRotateMobile(true));
       pauseBtn.addEventListener('click', () => setPause(gameState === 'PLAYING'));
       resumeBtn.addEventListener('click', () => setPause(false));
       restartFromPauseBtn.addEventListener('click', startMatch);
