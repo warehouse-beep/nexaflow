@@ -650,12 +650,9 @@ class _WalletOnlyWelcomeHeader extends ConsumerWidget {
               FeedbackService.onCelebration();
               CelebrationOverlay.show(
                 context,
-                title: isMyBirthday
-                    ? 'كل سنة وانت طيب يا $firstName!'
-                    : 'عيد ميلاد سعيد في فريق بستانا!',
-                subtitle: isMyBirthday
-                    ? 'عيلة بستانا بتتمنالك سنة سعيدة مليانة خير ونجاح!'
-                    : 'نحتفل اليوم بـ ${todayBirthdays.map((b) => b.fullName).join('، ')}',
+                message: isMyBirthday
+                    ? 'كل سنة وانت طيب يا $firstName! 🎂🎉\nعيلة بستانا بتتمنالك سنة سعيدة مليانة خير ونجاح!'
+                    : 'عيد ميلاد سعيد اليوم لـ ${todayBirthdays.map((b) => b.fullName).join('، ')}! 🎂🎉',
               );
             },
             child: Container(
