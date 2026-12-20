@@ -16,6 +16,8 @@ import '../../features/shipping/presentation/shipping_dashboard_screen.dart';
 import '../../features/shipping/presentation/work_order_details_screen.dart';
 import '../../features/task_wizard/presentation/add_task_wizard_screen.dart';
 import '../../features/wallet/presentation/employee_wallet_screen.dart';
+import '../../features/wallet/presentation/shared_wallet_report_screen.dart';
+import '../../features/wallet/presentation/wallet_reports_screen.dart';
 import '../constants/warehouse_categories.dart';
 import '../widgets/app_loading_view.dart';
 
@@ -47,8 +49,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     initialLocation: '/feed',
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
-      final authState = ref.read(authControllerProvider);
       final location = state.matchedLocation;
+
+      // السماح بفتح رابط مشاركة التقرير المؤقت بدون تسجيل دخول
+      if (location.startsWith('/shared-wallet-report/')) {
+        return null;
+      }
+
+      final authState = ref.read(authControllerProvider);
 
       if (authState.isLoading) {
         return location == '/splash' ? null : '/splash';
@@ -59,6 +67,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       if (!isAuthenticated) {
         return location == '/login' ? null : '/login';
+      }
+
+      // عزل حسابات «فرد مخزن (محفظة فقط)» في صفحة محفظتهم فقط
+      if (profile.isWalletOnly) {
+        return location == '/wallet' ? null : '/wallet';
       }
 
       if (location == '/login' || location == '/splash') {
@@ -83,6 +96,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return '/feed';
       }
 
+      if (location.startsWith('/wallet-reports') &&
+          !profile.canAccessWalletReports) {
+        return '/wallet';
+      }
+
       return null;
     },
     routes: [
@@ -95,6 +113,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/shared-wallet-report/:token',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => SharedWalletReportScreen(
+          token: state.pathParameters['token'] ?? '',
+        ),
       ),
       GoRoute(
         path: '/consolidated-report',
@@ -115,6 +140,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/wallet',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const EmployeeWalletScreen(),
+      ),
+      GoRoute(
+        path: '/wallet-reports',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const WalletReportsScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {

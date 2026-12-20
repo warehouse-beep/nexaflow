@@ -49,6 +49,8 @@ class _UserAccountEditorSheetState
   late bool _canViewConsolidatedReport;
   late bool _canViewTeamEngagement;
   late LogEditScope _editLogsScope;
+  late bool _canViewWalletReports;
+  late final TextEditingController _leaveBalanceController;
   bool _isSaving = false;
 
   @override
@@ -58,6 +60,10 @@ class _UserAccountEditorSheetState
     _nameController = TextEditingController(text: e?.fullName ?? '');
     _codeController = TextEditingController(text: e?.employeeCode ?? '');
     _emailController = TextEditingController(text: e?.email ?? '');
+    final bal = e?.annualLeaveBalance ?? 21;
+    _leaveBalanceController = TextEditingController(
+      text: bal.toStringAsFixed(bal % 1 == 0 ? 0 : 1),
+    );
     _role = e?.role ?? UserRole.worker;
     _isActive = e?.isActive ?? true;
     _canViewReports = e?.canViewReports ?? false;
@@ -67,6 +73,7 @@ class _UserAccountEditorSheetState
     _canViewConsolidatedReport = e?.canViewConsolidatedReport ?? false;
     _canViewTeamEngagement = e?.canViewTeamEngagement ?? false;
     _editLogsScope = e?.editLogsScope ?? LogEditScope.none;
+    _canViewWalletReports = e?.canViewWalletReports ?? false;
   }
 
   @override
@@ -75,6 +82,7 @@ class _UserAccountEditorSheetState
     _codeController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _leaveBalanceController.dispose();
     super.dispose();
   }
 
@@ -88,15 +96,25 @@ class _UserAccountEditorSheetState
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate() || _isSaving) return;
 
+    final isWalletOnly = _role == UserRole.walletOnly;
     final finalCanViewReports =
-        _role == UserRole.admin ? true : _canViewReports;
-    final finalScopes = _buildFinalScopes();
-    final finalCanViewConsolidated =
-        _role == UserRole.admin ? true : _canViewConsolidatedReport;
-    final finalCanViewEngagement =
-        _role == UserRole.admin ? true : _canViewTeamEngagement;
-    final finalEditScope =
-        _role == UserRole.admin ? LogEditScope.all : _editLogsScope;
+        _role == UserRole.admin ? true : (isWalletOnly ? false : _canViewReports);
+    final finalScopes = isWalletOnly ? const <String>[] : _buildFinalScopes();
+    final finalCanViewConsolidated = _role == UserRole.admin
+        ? true
+        : (isWalletOnly ? false : _canViewConsolidatedReport);
+    final finalCanViewEngagement = _role == UserRole.admin
+        ? true
+        : (isWalletOnly ? false : _canViewTeamEngagement);
+    final finalEditScope = _role == UserRole.admin
+        ? LogEditScope.all
+        : (isWalletOnly ? LogEditScope.none : _editLogsScope);
+    final finalCanViewWalletReports = _role == UserRole.admin
+        ? true
+        : (isWalletOnly ? false : _canViewWalletReports);
+    final parsedBalance =
+        double.tryParse(_leaveBalanceController.text.trim()) ?? 21;
+    final finalLeaveBalance = parsedBalance.clamp(0.0, 365.0);
 
     if (finalCanViewReports && _role != UserRole.admin && finalScopes.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -124,6 +142,8 @@ class _UserAccountEditorSheetState
           canViewConsolidatedReport: finalCanViewConsolidated,
           canViewTeamEngagement: finalCanViewEngagement,
           editLogsScope: finalEditScope,
+          canViewWalletReports: finalCanViewWalletReports,
+          annualLeaveBalance: finalLeaveBalance,
         );
       } else {
         await repo.updateUserAccount(
@@ -137,6 +157,8 @@ class _UserAccountEditorSheetState
           canViewConsolidatedReport: finalCanViewConsolidated,
           canViewTeamEngagement: finalCanViewEngagement,
           editLogsScope: finalEditScope,
+          canViewWalletReports: finalCanViewWalletReports,
+          annualLeaveBalance: finalLeaveBalance,
         );
       }
 
@@ -302,6 +324,23 @@ class _UserAccountEditorSheetState
                   onChanged: (v) => setState(() => _isActive = v),
                 ),
               ],
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _leaveBalanceController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'رصيد الإجازات السنوي (يوم)',
+                  hintText: 'مثال: 21 أو 30',
+                  prefixIcon: Icon(Icons.beach_access_rounded),
+                ),
+                validator: (v) {
+                  final parsed = double.tryParse((v ?? '').trim());
+                  if (parsed == null || parsed < 0 || parsed > 365) {
+                    return 'أدخل رقماً صحيحاً بين 0 و 365';
+                  }
+                  return null;
+                },
+              ),
               const Divider(height: 24),
               Text(
                 'صلاحيات قسم الأرصدة والتقارير (Firebase)',
@@ -316,7 +355,22 @@ class _UserAccountEditorSheetState
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: const Text(
-                    'مدير النظام يمتلك صلاحية كاملة على جميع الملفات والشيتات تلقائياً.',
+                    'مدير النظام يمتلك صلاحية كاملة على جميع الملفات والشيتات وتقارير المحفظة تلقائياً.',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                )
+              else if (_role == UserRole.walletOnly)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.successColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: AppTheme.successColor.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: const Text(
+                    'هذا الحساب مخصص لأفراد المخازن: يظهر له فقط محفظته الشخصية، رصيد إجازاته، تاريخ ميلاده، وبانر الإدارة — مع حجب كامل لكل حركات المخازن والأصناف والتقارير.',
                     style: TextStyle(fontSize: 13),
                   ),
                 )
@@ -371,6 +425,16 @@ class _UserAccountEditorSheetState
                   value: _canViewTeamEngagement,
                   onChanged: (v) =>
                       setState(() => _canViewTeamEngagement = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('تقارير المحفظة وأرصدة الإجازات'),
+                  subtitle: const Text(
+                    'عرض تقارير الإضافي والبدلات والإجازات لكل الموظفين، اعتماد البنود، تعديل الأرصدة، وإنشاء روابط المشاركة المؤقتة',
+                  ),
+                  value: _canViewWalletReports,
+                  onChanged: (v) =>
+                      setState(() => _canViewWalletReports = v),
                 ),
                 const Divider(height: 20),
                 Text(

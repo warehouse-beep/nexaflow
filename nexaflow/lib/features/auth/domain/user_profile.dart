@@ -14,6 +14,8 @@ class UserProfile {
     this.canViewTeamEngagement = false,
     this.editLogsScope = LogEditScope.none,
     this.birthDate,
+    this.canViewWalletReports = false,
+    this.annualLeaveBalance = 21,
   });
 
   final String id;
@@ -28,13 +30,19 @@ class UserProfile {
   final bool canViewTeamEngagement;
   final LogEditScope editLogsScope;
   final DateTime? birthDate;
+  final bool canViewWalletReports;
+  final double annualLeaveBalance;
 
+  bool get isWalletOnly => role == UserRole.walletOnly;
   bool get canManageWorkOrdersAndItems => role.canManageWorkOrdersAndItems;
-  bool get canAccessReports => role == UserRole.admin || canViewReports;
+  bool get canAccessReports =>
+      !isWalletOnly && (role == UserRole.admin || canViewReports);
   bool get canAccessConsolidatedReport =>
-      role == UserRole.admin || canViewConsolidatedReport;
+      !isWalletOnly && (role == UserRole.admin || canViewConsolidatedReport);
   bool get canAccessTeamEngagement =>
-      role == UserRole.admin || canViewTeamEngagement;
+      !isWalletOnly && (role == UserRole.admin || canViewTeamEngagement);
+  bool get canAccessWalletReports =>
+      !isWalletOnly && (role == UserRole.admin || canViewWalletReports);
 
   bool get isBirthdayToday {
     if (birthDate == null) return false;
@@ -45,6 +53,7 @@ class UserProfile {
   UserProfile copyWith({
     DateTime? birthDate,
     bool clearBirthDate = false,
+    double? annualLeaveBalance,
   }) {
     return UserProfile(
       id: id,
@@ -59,10 +68,13 @@ class UserProfile {
       canViewTeamEngagement: canViewTeamEngagement,
       editLogsScope: editLogsScope,
       birthDate: clearBirthDate ? null : (birthDate ?? this.birthDate),
+      canViewWalletReports: canViewWalletReports,
+      annualLeaveBalance: annualLeaveBalance ?? this.annualLeaveBalance,
     );
   }
 
   bool canEditLog(String logCreatedBy) {
+    if (isWalletOnly) return false;
     if (role == UserRole.admin || editLogsScope == LogEditScope.all) {
       return true;
     }
@@ -79,6 +91,7 @@ class UserProfile {
         : const <String>[];
     final parsedRole = UserRole.fromDb(json['role'] as String);
     final rawBirth = json['birth_date']?.toString();
+    final rawBalance = json['annual_leave_balance'];
 
     return UserProfile(
       id: json['id'] as String,
@@ -99,6 +112,10 @@ class UserProfile {
       birthDate: rawBirth != null && rawBirth.isNotEmpty
           ? DateTime.tryParse(rawBirth)
           : null,
+      canViewWalletReports: json['can_view_wallet_reports'] as bool? ?? false,
+      annualLeaveBalance: rawBalance is num
+          ? rawBalance.toDouble()
+          : (double.tryParse(rawBalance?.toString() ?? '') ?? 21),
     );
   }
 
@@ -114,6 +131,8 @@ class UserProfile {
       'can_view_consolidated_report': canViewConsolidatedReport,
       'can_view_team_engagement': canViewTeamEngagement,
       'edit_logs_scope': editLogsScope.dbValue,
+      'can_view_wallet_reports': canViewWalletReports,
+      'annual_leave_balance': annualLeaveBalance,
       'birth_date': birthDate != null
           ? '${birthDate!.year.toString().padLeft(4, '0')}-${birthDate!.month.toString().padLeft(2, '0')}-${birthDate!.day.toString().padLeft(2, '0')}'
           : null,

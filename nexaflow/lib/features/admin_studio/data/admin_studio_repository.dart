@@ -303,6 +303,8 @@ class AdminStudioRepository {
     bool canViewConsolidatedReport = false,
     bool canViewTeamEngagement = false,
     LogEditScope editLogsScope = LogEditScope.none,
+    bool canViewWalletReports = false,
+    double annualLeaveBalance = 21,
   }) async {
     try {
       final dynamic result = await _client.rpc(
@@ -318,6 +320,8 @@ class AdminStudioRepository {
           'p_can_view_consolidated_report': canViewConsolidatedReport,
           'p_can_view_team_engagement': canViewTeamEngagement,
           'p_edit_logs_scope': editLogsScope.dbValue,
+          'p_can_view_wallet_reports': canViewWalletReports,
+          'p_annual_leave_balance': annualLeaveBalance,
         },
       );
 
@@ -341,6 +345,8 @@ class AdminStudioRepository {
     bool canViewConsolidatedReport = false,
     bool canViewTeamEngagement = false,
     LogEditScope editLogsScope = LogEditScope.none,
+    bool canViewWalletReports = false,
+    double annualLeaveBalance = 21,
   }) async {
     try {
       await _client.rpc(
@@ -356,6 +362,8 @@ class AdminStudioRepository {
           'p_can_view_consolidated_report': canViewConsolidatedReport,
           'p_can_view_team_engagement': canViewTeamEngagement,
           'p_edit_logs_scope': editLogsScope.dbValue,
+          'p_can_view_wallet_reports': canViewWalletReports,
+          'p_annual_leave_balance': annualLeaveBalance,
         },
       );
     } catch (error) {

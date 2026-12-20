@@ -14,6 +14,8 @@ class AdminUserRecord {
     this.canViewConsolidatedReport = false,
     this.canViewTeamEngagement = false,
     this.editLogsScope = LogEditScope.none,
+    this.canViewWalletReports = false,
+    this.annualLeaveBalance = 21,
   });
 
   final String id;
@@ -28,6 +30,8 @@ class AdminUserRecord {
   final bool canViewConsolidatedReport;
   final bool canViewTeamEngagement;
   final LogEditScope editLogsScope;
+  final bool canViewWalletReports;
+  final double annualLeaveBalance;
 
   bool get hasAllReportsAccess =>
       role == UserRole.admin || allowedReportScopes.contains('*');
@@ -38,6 +42,7 @@ class AdminUserRecord {
         ? rawScopes.map((e) => e.toString()).toList(growable: false)
         : const <String>[];
     final parsedRole = UserRole.fromDb(json['role'] as String);
+    final rawBalance = json['annual_leave_balance'];
 
     return AdminUserRecord(
       id: json['id'] as String,
@@ -56,6 +61,10 @@ class AdminUserRecord {
       editLogsScope: parsedRole == UserRole.admin
           ? LogEditScope.all
           : LogEditScope.fromDb(json['edit_logs_scope'] as String?),
+      canViewWalletReports: json['can_view_wallet_reports'] as bool? ?? false,
+      annualLeaveBalance: rawBalance is num
+          ? rawBalance.toDouble()
+          : (double.tryParse(rawBalance?.toString() ?? '') ?? 21),
     );
   }
 }

@@ -46,6 +46,7 @@ class _ActivityFeedScreenState extends ConsumerState<ActivityFeedScreen> {
     final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
     final canViewConsolidated = profile?.canAccessConsolidatedReport ?? false;
     final canViewEngagement = profile?.canAccessTeamEngagement ?? false;
+    final canViewWalletReports = profile?.canAccessWalletReports ?? false;
 
     final now = DateTime.now();
     final myTodayLogs = profile == null
@@ -95,6 +96,12 @@ class _ActivityFeedScreenState extends ConsumerState<ActivityFeedScreen> {
               tooltip: 'التقرير اليومي المجمع للأقسام',
               onPressed: () => context.push('/consolidated-report'),
               icon: const Icon(Icons.summarize_outlined),
+            ),
+          if (canViewWalletReports)
+            IconButton(
+              tooltip: 'تقارير المحفظة وأرصدة الإجازات',
+              onPressed: () => context.push('/wallet-reports'),
+              icon: const Icon(Icons.payments_outlined),
             ),
           if (filter.hasActiveFilters)
             IconButton(
