@@ -1639,6 +1639,7 @@ class ArenaFighter {
     this.shield = 0,
     this.palletCharges = 0,
     this.medkitCharges = 0,
+    this.strafeDir = 1,
   }) : ammo = weapons.map((w) => w.mag).toList();
 
   final String id;
@@ -1688,7 +1689,7 @@ class ArenaFighter {
   double hitFlash = 0;
   double muzzleFlash = 0;
   double walkPhase = 0;
-  double strafeDir = 1;
+  double strafeDir;
   double strafeTimer = 1.2;
   double wanderAngle = 0;
   double wanderTimer = 0.6;
