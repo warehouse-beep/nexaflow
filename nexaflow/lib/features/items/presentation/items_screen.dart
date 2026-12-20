@@ -281,6 +281,18 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                      ),
+                      onPressed: () => context.push('/arena'),
+                      icon: const Icon(Icons.sports_esports_rounded, size: 19),
+                      label: const Text('ساحة الإقصاء — لعبة الفريق'),
+                    ),
+                  ),
                   const SizedBox(height: 6),
                   Card(
                     child: Padding(

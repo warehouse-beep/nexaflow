@@ -81,6 +81,11 @@ class _ActivityFeedScreenState extends ConsumerState<ActivityFeedScreen> {
             ),
           ),
           IconButton(
+            tooltip: 'ساحة الإقصاء (لعبة الفريق)',
+            onPressed: () => context.push('/arena'),
+            icon: const Icon(Icons.sports_esports_rounded),
+          ),
+          IconButton(
             tooltip: 'موظف مخازن (تحليلاتي وتقدمي)',
             onPressed: () => context.push('/my-analytics'),
             icon: const Icon(Icons.person_pin_outlined),

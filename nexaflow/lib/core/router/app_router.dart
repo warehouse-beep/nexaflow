@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/activity_feed/presentation/activity_feed_screen.dart';
 import '../../features/admin_studio/presentation/admin_studio_screen.dart';
+import '../../features/arena/presentation/arena_lobby_screen.dart';
 import '../../features/auth/presentation/auth_providers.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/engagement/presentation/warehouse_employee_screen.dart';
@@ -153,6 +154,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/wallet-reports',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const WalletReportsScreen(),
+      ),
+      GoRoute(
+        path: '/arena',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const ArenaLobbyScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
