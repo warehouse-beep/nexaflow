@@ -2796,8 +2796,26 @@
         };
       }
 
+      function _autoRotateMobile() {
+        try {
+          if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+            const el = document.documentElement;
+            if (!document.fullscreenElement && el.requestFullscreen) {
+              el.requestFullscreen().then(() => {
+                if (screen.orientation && screen.orientation.lock) {
+                  screen.orientation.lock('landscape').catch(() => {});
+                }
+              }).catch(() => {});
+            } else if (screen.orientation && screen.orientation.lock) {
+              screen.orientation.lock('landscape').catch(() => {});
+            }
+          }
+        } catch (_) {}
+      }
+
       function startMatch() {
         ensureAudio();
+        _autoRotateMobile();
         currentStage = STAGES[Number(stageSelect.value)] || STAGES[0];
         const cat = NAME_CATEGORIES[categorySelect.value] || NAME_CATEGORIES.warehouse;
         let playerName = (playerNameInput.value || '').trim().slice(0, 22);

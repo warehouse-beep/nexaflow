@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../auth/presentation/auth_providers.dart';
@@ -42,9 +43,23 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
   @override
   void initState() {
     super.initState();
+    _enterLandscapeMode();
     _tabController = TabController(length: 3, vsync: this);
     _roomTitleController.text = 'بطولة وردية مصنع بستانا';
     _initArena();
+  }
+
+  void _enterLandscapeMode() {
+    SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
+  void _restorePortraitMode() {
+    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
 
   Future<void> _initArena() async {
@@ -64,6 +79,7 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
 
   @override
   void dispose() {
+    _restorePortraitMode();
     _roomsSub?.cancel();
     _realtime.dispose();
     _tabController.dispose();
@@ -276,10 +292,11 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
         ),
         child: Scaffold(
           appBar: AppBar(
+            toolbarHeight: 46,
             backgroundColor: const Color(0xFF0B1322),
             title: const Text(
               'ساحة الإقصاء — مصنع بستانا المجمد',
-              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
+              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
             ),
             actions: [
               Padding(

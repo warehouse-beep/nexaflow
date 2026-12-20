@@ -113,6 +113,12 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
     _setupRealtime();
     _startMatch(_stage);
 
+    SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+
     _ticker = createTicker(_onTick)..start();
   }
 
