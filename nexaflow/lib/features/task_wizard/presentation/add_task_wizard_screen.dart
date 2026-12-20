@@ -6,12 +6,18 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/warehouse_categories.dart';
 import '../../../core/errors/supabase_error_mapper.dart';
+import '../../../core/notifications/local_notification_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/date_formatter.dart';
+import '../../../core/utils/feedback_service.dart';
 import '../../../core/widgets/barcode_scanner_sheet.dart';
+import '../../../core/widgets/celebration_overlay.dart';
+import '../../activity_feed/presentation/activity_feed_providers.dart';
 import '../../admin_studio/domain/custom_field_definition.dart';
 import '../../admin_studio/domain/studio_settings.dart';
 import '../../admin_studio/presentation/admin_studio_providers.dart';
 import '../../admin_studio/presentation/widgets/dynamic_fields_form_section.dart';
+import '../../auth/presentation/auth_providers.dart';
 import '../../items/domain/warehouse_item.dart';
 import '../../items/presentation/items_providers.dart';
 import '../../shipping/presentation/shipping_providers.dart';
@@ -43,6 +49,7 @@ class _AddTaskWizardScreenState extends ConsumerState<AddTaskWizardScreen> {
   final Map<String, dynamic> _customData = {};
 
   Uint8List? _imagePreviewBytes;
+  DateTime? _selectedDateTime;
 
   @override
   void initState() {
@@ -157,6 +164,46 @@ class _AddTaskWizardScreenState extends ConsumerState<AddTaskWizardScreen> {
     }
   }
 
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final base = _selectedDateTime ?? now;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: base,
+      firstDate: DateTime(2020),
+      lastDate: now.add(const Duration(days: 365)),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedDateTime = DateTime(
+        picked.year,
+        picked.month,
+        picked.day,
+        base.hour,
+        base.minute,
+        base.second,
+      );
+    });
+  }
+
+  Future<void> _pickTime() async {
+    final base = _selectedDateTime ?? DateTime.now();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(base),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedDateTime = DateTime(
+        base.year,
+        base.month,
+        base.day,
+        picked.hour,
+        picked.minute,
+      );
+    });
+  }
+
   Future<void> _submitForm(StudioConfig studioConfig) async {
     if (!_formKey.currentState!.validate()) return;
     final state = ref.read(addTaskWizardProvider);
@@ -196,20 +243,64 @@ class _AddTaskWizardScreenState extends ConsumerState<AddTaskWizardScreen> {
                 ? _notesController.text
                 : null,
             customData: cleanedCustomData,
+            createdAt: _selectedDateTime,
           );
 
       if (!mounted) return;
+      final profile = ref.read(currentUserProfileProvider);
+      final logsNow = ref.read(activityFeedStreamProvider).valueOrNull ?? const [];
+      final today = DateTime.now();
+      final myTodayCount = profile == null
+          ? 1
+          : logsNow.where((l) {
+              final d = l.createdAt.toLocal();
+              return l.createdBy == profile.id &&
+                  d.year == today.year &&
+                  d.month == today.month &&
+                  d.day == today.day;
+            }).length +
+              1;
+      final firstName =
+          FeedbackService.firstNameOf(profile?.fullName ?? 'بطل');
+
+      FeedbackService.onSuccess();
+      if (profile != null) {
+        LocalNotificationService.rescheduleCheckInReminder(profile.fullName);
+      }
+
       _qtyController.clear();
       _unitController.clear();
       _batchController.clear();
       _refController.clear();
       _notesController.clear();
       _customData.clear();
-      setState(() => _imagePreviewBytes = null);
+      setState(() {
+        _imagePreviewBytes = null;
+        _selectedDateTime = null;
+      });
+
+      final isMilestone = myTodayCount == 1 ||
+          myTodayCount == 5 ||
+          myTodayCount == 10 ||
+          myTodayCount == 20;
+      if (isMilestone) {
+        FeedbackService.onCelebration();
+        CelebrationOverlay.show(
+          context,
+          message: myTodayCount == 10
+              ? 'ألف مبروك يا $firstName! كمّلت هدف اليوم (10 حركات) 🏆'
+              : 'عاش يا $firstName! دي الحركة رقم $myTodayCount النهاردة 🔥',
+        );
+      }
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تم تسجيل الحركة بنجاح وإرسالها للفريق لحظياً'),
+        SnackBar(
+          content: Text(
+            FeedbackService.motivationalMessage(
+              firstName: firstName,
+              todayLogs: myTodayCount,
+            ),
+          ),
           backgroundColor: AppTheme.successColor,
         ),
       );
@@ -226,6 +317,45 @@ class _AddTaskWizardScreenState extends ConsumerState<AddTaskWizardScreen> {
     }
   }
 
+  Future<void> _repeatLastLog() async {
+    final profile = ref.read(currentUserProfileProvider);
+    final logs = ref.read(activityFeedStreamProvider).valueOrNull ?? const [];
+    if (logs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('لا توجد حركات سابقة لتكرارها بعد.')),
+      );
+      return;
+    }
+
+    final latest = logs.firstWhere(
+      (l) => profile != null && l.createdBy == profile.id,
+      orElse: () => logs.first,
+    );
+
+    final item = WarehouseItem(
+      id: latest.itemId,
+      skuBarcode: latest.itemSku,
+      name: latest.itemName,
+      defaultUnit: latest.unit,
+      createdAt: latest.createdAt,
+    );
+
+    ref.read(addTaskWizardProvider.notifier).applyFromLog(
+          log: latest,
+          item: item,
+        );
+    _unitController.text = latest.unit;
+    _batchController.text = latest.batchNumber ?? '';
+    _refController.text = latest.referenceNo ?? '';
+    FeedbackService.onSuccess();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('تم تحميل بيانات آخر حركة (${latest.itemName}) — أدخل الكمية فقط!'),
+        backgroundColor: AppTheme.secondaryColor,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(addTaskWizardProvider);
@@ -237,6 +367,14 @@ class _AddTaskWizardScreenState extends ConsumerState<AddTaskWizardScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('تسجيل مهمة / حركة جديدة'),
+        actions: [
+          TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
+            onPressed: _repeatLastLog,
+            icon: const Icon(Icons.replay_rounded, size: 18),
+            label: const Text('كرر الأخيرة'),
+          ),
+        ],
       ),
       body: Stepper(
         currentStep: state.currentStep,
@@ -341,6 +479,74 @@ class _AddTaskWizardScreenState extends ConsumerState<AddTaskWizardScreen> {
                           onPressed: _scanItemBarcode,
                           icon: const Icon(Icons.qr_code_scanner_rounded),
                           label: const Text('مسح الباركود'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'تاريخ ووقت الحركة',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                            color: Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                      if (_selectedDateTime != null)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed: () =>
+                              setState(() => _selectedDateTime = null),
+                          icon: const Icon(Icons.restore_rounded, size: 16),
+                          label: const Text('الوقت الحالي'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _selectedDateTime == null
+                        ? 'الوقت الحالي (تلقائي عند الحفظ)'
+                        : AppDateFormatter.formatFull(_selectedDateTime!),
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: _selectedDateTime == null
+                              ? const Color(0xFF64748B)
+                              : AppTheme.primaryColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _pickDate,
+                          icon: const Icon(Icons.calendar_today_outlined),
+                          label: const Text('اختيار التاريخ'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _pickTime,
+                          icon: const Icon(Icons.access_time_rounded),
+                          label: const Text('اختيار الوقت'),
                         ),
                       ),
                     ],

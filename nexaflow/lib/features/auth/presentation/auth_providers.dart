@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/config/supabase_config.dart';
+import '../../../core/notifications/local_notification_service.dart';
 import '../../engagement/presentation/engagement_providers.dart';
 import '../data/auth_repository.dart';
 import '../domain/user_profile.dart';
@@ -47,6 +48,15 @@ class AuthController extends AsyncNotifier<UserProfile?> {
       final profile = await repo.getCurrentActiveProfile();
       if (profile != null && profile.isActive) {
         unawaited(ref.read(activityTrackerProvider).trackAppOpen());
+        unawaited(
+          LocalNotificationService.rescheduleCheckInReminder(profile.fullName),
+        );
+        unawaited(
+          LocalNotificationService.scheduleBirthdayNotification(
+            fullName: profile.fullName,
+            birthDate: profile.birthDate,
+          ),
+        );
       }
       return profile;
     } catch (_) {
@@ -67,14 +77,41 @@ class AuthController extends AsyncNotifier<UserProfile?> {
       );
       state = AsyncData(profile);
       unawaited(ref.read(activityTrackerProvider).trackLogin());
+      unawaited(
+        LocalNotificationService.rescheduleCheckInReminder(profile.fullName),
+      );
+      unawaited(
+        LocalNotificationService.scheduleBirthdayNotification(
+          fullName: profile.fullName,
+          birthDate: profile.birthDate,
+        ),
+      );
       return profile;
     } finally {
       _isSigningInManually = false;
     }
   }
 
+  Future<void> updateBirthDate(DateTime? birthDate) async {
+    final current = state.valueOrNull;
+    if (current == null) return;
+    await ref.read(authRepositoryProvider).updateMyBirthDate(birthDate);
+    final updated = current.copyWith(
+      birthDate: birthDate,
+      clearBirthDate: birthDate == null,
+    );
+    state = AsyncData(updated);
+    unawaited(
+      LocalNotificationService.scheduleBirthdayNotification(
+        fullName: updated.fullName,
+        birthDate: updated.birthDate,
+      ),
+    );
+  }
+
   Future<void> signOut() async {
     final repo = ref.read(authRepositoryProvider);
+    await LocalNotificationService.cancelCheckInReminder();
     await repo.signOut();
     state = const AsyncData(null);
   }

@@ -15,6 +15,7 @@ import '../../features/shell/presentation/main_shell.dart';
 import '../../features/shipping/presentation/shipping_dashboard_screen.dart';
 import '../../features/shipping/presentation/work_order_details_screen.dart';
 import '../../features/task_wizard/presentation/add_task_wizard_screen.dart';
+import '../../features/wallet/presentation/employee_wallet_screen.dart';
 import '../constants/warehouse_categories.dart';
 import '../widgets/app_loading_view.dart';
 
@@ -109,6 +110,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/my-analytics',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (context, state) => const WarehouseEmployeeScreen(),
+      ),
+      GoRoute(
+        path: '/wallet',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const EmployeeWalletScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {

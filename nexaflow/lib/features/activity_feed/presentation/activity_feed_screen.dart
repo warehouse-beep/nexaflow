@@ -3,10 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/warehouse_categories.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/theme_provider.dart';
+import '../../../core/utils/feedback_service.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/app_loading_view.dart';
+import '../../../core/widgets/celebration_overlay.dart';
 import '../../../core/widgets/empty_state_view.dart';
+import '../../admin_studio/domain/studio_settings.dart';
+import '../../admin_studio/presentation/admin_studio_providers.dart';
 import '../../auth/presentation/auth_providers.dart';
+import '../../engagement/presentation/engagement_providers.dart';
 import 'activity_feed_providers.dart';
 import 'widgets/edit_warehouse_log_sheet.dart';
 import 'widgets/warehouse_log_card.dart';
@@ -31,9 +38,31 @@ class _ActivityFeedScreenState extends ConsumerState<ActivityFeedScreen> {
   Widget build(BuildContext context) {
     final filter = ref.watch(logFilterProvider);
     final filteredLogsAsync = ref.watch(filteredLogsProvider);
+    final allLogs = ref.watch(activityFeedStreamProvider).valueOrNull ?? const [];
     final profile = ref.watch(currentUserProfileProvider);
+    final studioConfig = ref.watch(studioConfigStreamProvider).valueOrNull ??
+        StudioConfig.defaults;
+    final celebrations = ref.watch(teamCelebrationsProvider).valueOrNull;
+    final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
     final canViewConsolidated = profile?.canAccessConsolidatedReport ?? false;
     final canViewEngagement = profile?.canAccessTeamEngagement ?? false;
+
+    final now = DateTime.now();
+    final myTodayLogs = profile == null
+        ? 0
+        : allLogs.where((l) {
+            final d = l.createdAt.toLocal();
+            return l.createdBy == profile.id &&
+                d.year == now.year &&
+                d.month == now.month &&
+                d.day == now.day;
+          }).length;
+    final firstName = FeedbackService.firstNameOf(profile?.fullName ?? 'بطل');
+    final todayBirthdays = celebrations?.todayBirthdays ?? const [];
+    final isMyBirthday = (profile?.isBirthdayToday ?? false) ||
+        (profile != null && todayBirthdays.any((b) => b.userId == profile.id));
+    final dailyGoal = 10;
+    final goalProgress = (myTodayLogs / dailyGoal).clamp(0.0, 1.0);
 
     final availableSubs = filter.mainCategory != null
         ? WarehouseHierarchy.subCategoriesFor(filter.mainCategory!)
@@ -43,6 +72,13 @@ class _ActivityFeedScreenState extends ConsumerState<ActivityFeedScreen> {
       appBar: AppBar(
         title: const Text('السجل العام للحركات'),
         actions: [
+          IconButton(
+            tooltip: isDark ? 'الوضع النهاري' : 'الوضع الليلي',
+            onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
+            icon: Icon(
+              isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+            ),
+          ),
           IconButton(
             tooltip: 'موظف مخازن (تحليلاتي وتقدمي)',
             onPressed: () => context.push('/my-analytics'),
@@ -74,10 +110,193 @@ class _ActivityFeedScreenState extends ConsumerState<ActivityFeedScreen> {
       body: Column(
         children: [
           Container(
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+            color: Theme.of(context).cardColor,
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Column(
               children: [
+                if (profile != null) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: isDark
+                            ? const [Color(0xFF172A46), Color(0xFF132238)]
+                            : const [Color(0xFFEFF6FF), Color(0xFFF0F9FF)],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isDark
+                            ? const Color(0xFF284266)
+                            : const Color(0xFFBFDBFE),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${FeedbackService.greetingForHour(now.hour)} $firstName ${FeedbackService.greetingEmojiForHour(now.hour)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => context.push('/wallet'),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.account_balance_wallet_outlined,
+                                      size: 16,
+                                      color: AppTheme.secondaryColor,
+                                    ),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'محفظتي',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.secondaryColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          FeedbackService.motivationalMessage(
+                            firstName: firstName,
+                            todayLogs: myTodayLogs,
+                          ),
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: LinearProgressIndicator(
+                            value: goalProgress,
+                            minHeight: 5,
+                            backgroundColor: isDark
+                                ? const Color(0xFF24344F)
+                                : const Color(0xFFDBEAFE),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              myTodayLogs >= dailyGoal
+                                  ? AppTheme.successColor
+                                  : AppTheme.secondaryColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                if (studioConfig.announcementBanner.isVisible) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF2C2310)
+                          : const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isDark
+                            ? const Color(0xFF785814)
+                            : const Color(0xFFFDE68A),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Text(
+                          studioConfig.announcementBanner.emoji,
+                          style: const TextStyle(fontSize: 18),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            studioConfig.announcementBanner.message,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: isDark
+                                  ? const Color(0xFFFDE68A)
+                                  : const Color(0xFF92400E),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                if (isMyBirthday || todayBirthdays.isNotEmpty) ...[
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () {
+                      FeedbackService.onCelebration();
+                      CelebrationOverlay.show(
+                        context,
+                        message: isMyBirthday
+                            ? 'كل سنة وانت طيب يا $firstName! 🎂🎉'
+                            : 'كل سنة وفريقنا بألف خير! 🎂🎉',
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFFFCE7F3), Color(0xFFEDE9FE)],
+                        ),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFF9A8D4)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Text('🎂', style: TextStyle(fontSize: 18)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              isMyBirthday
+                                  ? 'عيد ميلاد سعيد يا $firstName! عيلة بستانا بتحتفل بيك 🎉'
+                                  : 'اليوم عيد ميلاد: ${todayBirthdays.map((b) => b.fullName).join('، ')} — اضغط للاحتفال! 🎉',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF9D174D),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(

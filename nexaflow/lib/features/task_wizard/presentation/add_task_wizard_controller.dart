@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/warehouse_categories.dart';
 import '../../../core/errors/app_exception.dart';
+import '../../activity_feed/domain/warehouse_log.dart';
 import '../../activity_feed/presentation/activity_feed_providers.dart';
 import '../../items/domain/warehouse_item.dart';
 import '../../shipping/presentation/shipping_providers.dart';
@@ -88,6 +89,29 @@ class AddTaskWizardController extends StateNotifier<AddTaskWizardState> {
   AddTaskWizardController(this._ref) : super(const AddTaskWizardState());
 
   final Ref _ref;
+
+  void applyFromLog({
+    required WarehouseLog log,
+    required WarehouseItem item,
+  }) {
+    state = AddTaskWizardState(
+      currentStep: 2,
+      mainCategory: log.mainCategory,
+      subCategory: log.subCategory,
+      movementType: log.movementType,
+      selectedItem: item,
+      workOrderId: WarehouseHierarchy.supportsWorkOrder(
+        log.mainCategory,
+        log.subCategory,
+      )
+          ? log.workOrderId
+          : null,
+      fromWarehouse:
+          log.subCategory == SubCategory.transfer ? log.fromWarehouse : null,
+      toWarehouse:
+          log.subCategory == SubCategory.transfer ? log.toWarehouse : null,
+    );
+  }
 
   void applyPreset({String? mainLabel, String? subLabel}) {
     if (mainLabel == null || mainLabel.isEmpty) return;
@@ -206,6 +230,7 @@ class AddTaskWizardController extends StateNotifier<AddTaskWizardState> {
     String? referenceNo,
     String? notes,
     Map<String, dynamic> customData = const {},
+    DateTime? createdAt,
   }) async {
     final main = state.mainCategory;
     final sub = state.subCategory;
@@ -249,6 +274,7 @@ class AddTaskWizardController extends StateNotifier<AddTaskWizardState> {
             toWarehouse: state.toWarehouse,
             notes: notes,
             customData: customData,
+            createdAt: createdAt,
             imageFile: state.imageFile,
           );
 

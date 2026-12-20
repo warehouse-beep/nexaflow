@@ -130,20 +130,56 @@ class BuiltInFieldsConfig {
       };
 }
 
+class AnnouncementBannerConfig {
+  const AnnouncementBannerConfig({
+    this.enabled = false,
+    this.message = '',
+    this.emoji = '📢',
+  });
+
+  final bool enabled;
+  final String message;
+  final String emoji;
+
+  static const AnnouncementBannerConfig empty = AnnouncementBannerConfig();
+
+  bool get isVisible => enabled && message.trim().isNotEmpty;
+
+  factory AnnouncementBannerConfig.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return empty;
+    return AnnouncementBannerConfig(
+      enabled: json['enabled'] as bool? ?? false,
+      message: (json['message'] as String? ?? '').trim(),
+      emoji: (json['emoji'] as String? ?? '📢').trim().isEmpty
+          ? '📢'
+          : (json['emoji'] as String).trim(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'message': message.trim(),
+        'emoji': emoji,
+      };
+}
+
 class StudioConfig {
   const StudioConfig({
     required this.builtInFields,
     required this.units,
     this.warehouses = AppConstants.defaultWarehouses,
+    this.announcementBanner = AnnouncementBannerConfig.empty,
   });
 
   final BuiltInFieldsConfig builtInFields;
   final List<String> units;
   final List<String> warehouses;
+  final AnnouncementBannerConfig announcementBanner;
 
   static const StudioConfig defaults = StudioConfig(
     builtInFields: BuiltInFieldsConfig.defaults,
     units: AppConstants.commonUnits,
     warehouses: AppConstants.defaultWarehouses,
+    announcementBanner: AnnouncementBannerConfig.empty,
   );
 }

@@ -5,10 +5,13 @@ import 'package:intl/intl.dart';
 import '../../../core/constants/warehouse_categories.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_formatter.dart';
+import '../../../core/utils/feedback_service.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/app_loading_view.dart';
+import '../../../core/widgets/celebration_overlay.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../auth/presentation/auth_providers.dart';
+import '../domain/team_celebrations.dart';
 import '../domain/user_engagement_models.dart';
 import 'engagement_providers.dart';
 
@@ -212,6 +215,13 @@ class _WarehouseEmployeeScreenState
                     ),
                   ),
                 const SizedBox(height: 10),
+                _BadgesAndLeaderboardSection(
+                  analytics: data,
+                  currentUserId: profile?.id,
+                  celebrations: ref.watch(teamCelebrationsProvider).valueOrNull ??
+                      TeamCelebrations.empty,
+                ),
+                const SizedBox(height: 12),
 
                 // شريط الفترة الزمنية
                 SingleChildScrollView(
@@ -651,6 +661,217 @@ class _DepartmentProgressBar extends StatelessWidget {
             color: color,
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _BadgesAndLeaderboardSection extends StatelessWidget {
+  const _BadgesAndLeaderboardSection({
+    required this.analytics,
+    required this.currentUserId,
+    required this.celebrations,
+  });
+
+  final MyWarehouseAnalytics analytics;
+  final String? currentUserId;
+  final TeamCelebrations celebrations;
+
+  @override
+  Widget build(BuildContext context) {
+    final isTopStar = celebrations.leaderboard.isNotEmpty &&
+        currentUserId != null &&
+        celebrations.leaderboard.first.userId == currentUserId;
+
+    final badges = <({String emoji, String title, bool earned, Color color})>[
+      (
+        emoji: '⚡',
+        title: 'سريع البرق',
+        earned: analytics.todayLogs >= 5,
+        color: const Color(0xFF0284C7),
+      ),
+      (
+        emoji: '📸',
+        title: 'موثّق دقيق',
+        earned: analytics.withImageCount >= 3,
+        color: const Color(0xFF15803D),
+      ),
+      (
+        emoji: '🔥',
+        title: 'مثابر الأسبوع',
+        earned: analytics.activeDays >= 4,
+        color: const Color(0xFFD97706),
+      ),
+      (
+        emoji: '🏆',
+        title: 'نجم الأسبوع',
+        earned: isTopStar,
+        color: const Color(0xFF7C3AED),
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'أوسمتي وإنجازاتي 🎖️',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: badges.map((b) {
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: b.earned
+                          ? () {
+                              FeedbackService.onCelebration();
+                              CelebrationOverlay.show(
+                                context,
+                                message: '${b.emoji} وسام «${b.title}» مفتوح!',
+                              );
+                            }
+                          : null,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: b.earned
+                              ? b.color.withValues(alpha: 0.14)
+                              : Colors.grey.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: b.earned
+                                ? b.color.withValues(alpha: 0.45)
+                                : Colors.grey.withValues(alpha: 0.25),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              b.earned ? b.emoji : '🔒',
+                              style: const TextStyle(fontSize: 16),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              b.title,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: b.earned
+                                    ? b.color
+                                    : const Color(0xFF94A3B8),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(growable: false),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (celebrations.leaderboard.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'لوحة شرف الفريق (آخر 7 أيام) 🏆',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14.5,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (var i = 0;
+                      i < celebrations.leaderboard.length && i < 5;
+                      i++) ...[
+                    Builder(
+                      builder: (context) {
+                        final entry = celebrations.leaderboard[i];
+                        final isMe = entry.userId == currentUserId;
+                        final medal = i == 0
+                            ? '🥇'
+                            : (i == 1 ? '🥈' : (i == 2 ? '🥉' : '${i + 1}.'));
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isMe
+                                ? AppTheme.secondaryColor.withValues(alpha: 0.12)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                            border: isMe
+                                ? Border.all(
+                                    color: AppTheme.secondaryColor
+                                        .withValues(alpha: 0.35),
+                                  )
+                                : null,
+                          ),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 28,
+                                child: Text(
+                                  medal,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  isMe
+                                      ? '${entry.fullName} (أنت)'
+                                      : entry.fullName,
+                                  style: TextStyle(
+                                    fontWeight: isMe
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${entry.points} نقطة',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12.5,
+                                  color: Color(0xFFD97706),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

@@ -3,18 +3,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/errors/supabase_error_mapper.dart';
+import '../../../core/notifications/local_notification_service.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/theme_provider.dart';
+import '../../../core/utils/date_formatter.dart';
+import '../../../core/utils/feedback_service.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/app_loading_view.dart';
 import '../../../core/widgets/barcode_scanner_sheet.dart';
+import '../../../core/widgets/celebration_overlay.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../admin_studio/domain/custom_field_definition.dart';
 import '../../admin_studio/presentation/widgets/custom_data_badges.dart';
 import '../../auth/presentation/auth_providers.dart';
+import '../../engagement/presentation/engagement_providers.dart';
 import '../../updates/presentation/widgets/app_update_widgets.dart';
 import 'items_providers.dart';
 import 'item_barcode_audit_screen.dart';
 import 'widgets/add_item_sheet.dart';
+import 'widgets/edit_item_dialog.dart';
 
 class ItemsScreen extends ConsumerStatefulWidget {
   const ItemsScreen({super.key});
@@ -40,6 +48,46 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
     if (code != null && mounted) {
       _searchController.text = code;
       ref.read(itemsSearchQueryProvider.notifier).state = code;
+    }
+  }
+
+  Future<void> _pickBirthDate(DateTime? current) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current ?? DateTime(now.year - 25, now.month, now.day),
+      firstDate: DateTime(1945),
+      lastDate: now,
+      helpText: 'اختر تاريخ ميلادك (اليوم والشهر فقط يظهران للفريق)',
+    );
+    if (picked == null || !mounted) return;
+    try {
+      await ref.read(authControllerProvider.notifier).updateBirthDate(picked);
+      ref.invalidate(teamCelebrationsProvider);
+      if (!mounted) return;
+      FeedbackService.onSuccess();
+      if (picked.month == now.month && picked.day == now.day) {
+        CelebrationOverlay.show(
+          context,
+          message: 'كل سنة وانت طيب يا بطل! 🎂🎉',
+        );
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'تم حفظ تاريخ ميلادك: ${AppDateFormatter.formatShortDate(picked)}',
+          ),
+          backgroundColor: AppTheme.successColor,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(SupabaseErrorMapper.map(error).message),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
     }
   }
 
@@ -171,28 +219,108 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
           if (profile != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(
+              child: Column(
                 children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 48),
-                        backgroundColor: Colors.white,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 46),
+                          ),
+                          onPressed: () => context.push('/my-analytics'),
+                          icon: const Icon(Icons.trending_up_rounded),
+                          label: const Text('تقدمي وأوسمتي'),
+                        ),
                       ),
-                      onPressed: () => context.push('/my-analytics'),
-                      icon: const Icon(Icons.trending_up_rounded),
-                      label: const Text('موظف مخازن (تقدمي)'),
-                    ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 46),
+                          ),
+                          onPressed: () => context.push('/wallet'),
+                          icon: const Icon(Icons.account_balance_wallet_outlined),
+                          label: const Text('محفظتي'),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                      backgroundColor: Colors.white,
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                          ),
+                          onPressed: () => _pickBirthDate(profile.birthDate),
+                          icon: const Icon(Icons.cake_outlined, size: 18),
+                          label: Text(
+                            profile.birthDate == null
+                                ? 'تاريخ ميلادي'
+                                : 'ميلادي: ${profile.birthDate!.day}/${profile.birthDate!.month}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                        ),
+                        onPressed: () => checkAppUpdateManually(context, ref),
+                        icon: const Icon(Icons.system_update_outlined, size: 18),
+                        label: Text('v${AppConstants.appVersion}'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 2,
+                      ),
+                      child: Column(
+                        children: [
+                          SwitchListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            secondary: Icon(
+                              ref.watch(themeModeProvider) == ThemeMode.dark
+                                  ? Icons.dark_mode_rounded
+                                  : Icons.light_mode_rounded,
+                            ),
+                            title: const Text(
+                              'الوضع الليلي',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            value: ref.watch(themeModeProvider) ==
+                                ThemeMode.dark,
+                            onChanged: (v) => ref
+                                .read(themeModeProvider.notifier)
+                                .setDarkMode(v),
+                          ),
+                          if (LocalNotificationService.isSupported)
+                            SwitchListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              secondary: const Icon(
+                                Icons.notifications_active_outlined,
+                              ),
+                              title: const Text(
+                                'تذكير الاطمئنان (24 ساعة)',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              value: ref.watch(checkInReminderEnabledProvider),
+                              onChanged: (v) => ref
+                                  .read(checkInReminderEnabledProvider.notifier)
+                                  .setEnabled(v, fullName: profile.fullName),
+                            ),
+                        ],
+                      ),
                     ),
-                    onPressed: () => checkAppUpdateManually(context, ref),
-                    icon: const Icon(Icons.system_update_outlined),
-                    label: Text('تحديث (v${AppConstants.appVersion})'),
                   ),
                 ],
               ),
@@ -208,6 +336,7 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                       child: TextField(
                         controller: _searchController,
                         onChanged: (val) {
+                          setState(() {});
                           ref.read(itemsSearchQueryProvider.notifier).state = val;
                         },
                         decoration: InputDecoration(
@@ -217,6 +346,7 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                               ? IconButton(
                                   onPressed: () {
                                     _searchController.clear();
+                                    setState(() {});
                                     ref
                                         .read(itemsSearchQueryProvider.notifier)
                                         .state = '';
@@ -325,22 +455,41 @@ class _ItemsScreenState extends ConsumerState<ItemsScreen> {
                               ],
                             ),
                           ),
-                          trailing: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF1F5F9),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              item.defaultUnit,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: AppTheme.primaryColor,
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  item.defaultUnit,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppTheme.primaryColor,
+                                  ),
+                                ),
                               ),
-                            ),
+                              if (canManageItems) ...[
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  tooltip: 'تعديل الصنف',
+                                  onPressed: () => EditItemDialog.show(
+                                    context,
+                                    item: item,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    color: AppTheme.primaryColor,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       );

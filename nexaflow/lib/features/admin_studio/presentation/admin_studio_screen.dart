@@ -7,11 +7,12 @@ import '../../../core/errors/supabase_error_mapper.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_error_view.dart';
 import '../../../core/widgets/app_loading_view.dart';
+import '../../../core/widgets/barcode_scanner_sheet.dart';
 import '../../../core/widgets/empty_state_view.dart';
 import '../../activity_feed/presentation/activity_feed_providers.dart';
-import '../../items/domain/warehouse_item.dart';
 import '../../items/presentation/items_providers.dart';
 import '../../items/presentation/widgets/add_item_sheet.dart';
+import '../../items/presentation/widgets/edit_item_dialog.dart';
 import '../../shipping/presentation/shipping_providers.dart';
 import '../../shipping/presentation/widgets/create_work_order_sheet.dart';
 import '../../engagement/presentation/widgets/consolidated_report_tab.dart';
@@ -779,6 +780,158 @@ class _FieldsStudioTabState extends ConsumerState<_FieldsStudioTab> {
             ),
           ),
         ),
+        const SizedBox(height: 24),
+        _AnnouncementBannerCard(current: studioConfig.announcementBanner),
+      ],
+    );
+  }
+}
+
+class _AnnouncementBannerCard extends ConsumerStatefulWidget {
+  const _AnnouncementBannerCard({required this.current});
+
+  final AnnouncementBannerConfig current;
+
+  @override
+  ConsumerState<_AnnouncementBannerCard> createState() =>
+      _AnnouncementBannerCardState();
+}
+
+class _AnnouncementBannerCardState
+    extends ConsumerState<_AnnouncementBannerCard> {
+  static const List<String> _emojis = ['📢', '🎉', '🎂', '🏆', '❤️', '☀️', '🔥'];
+
+  late bool _enabled;
+  late String _emoji;
+  late final TextEditingController _messageController;
+  bool _saving = false;
+  bool _hydrated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _enabled = widget.current.enabled;
+    _emoji = widget.current.emoji;
+    _messageController = TextEditingController(text: widget.current.message);
+  }
+
+  @override
+  void didUpdateWidget(covariant _AnnouncementBannerCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_hydrated &&
+        (oldWidget.current.message != widget.current.message ||
+            oldWidget.current.enabled != widget.current.enabled ||
+            oldWidget.current.emoji != widget.current.emoji)) {
+      _hydrated = true;
+      _enabled = widget.current.enabled;
+      _emoji = widget.current.emoji;
+      _messageController.text = widget.current.message;
+    }
+  }
+
+  @override
+  void dispose() {
+    _messageController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await ref.read(adminStudioRepositoryProvider).saveAnnouncementBanner(
+            AnnouncementBannerConfig(
+              enabled: _enabled,
+              message: _messageController.text.trim(),
+              emoji: _emoji,
+            ),
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم تحديث رسالة الفريق وتفعيلها لحظياً للجميع'),
+          backgroundColor: AppTheme.successColor,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(SupabaseErrorMapper.map(error).message),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'رسالة / تهنئة الفريق (الشاشة الرئيسية)',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'إظهار الشريط أعلى السجل العام',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text('للتهنئة، شكر نجم اليوم، أو رسالة للشيفت'),
+                  value: _enabled,
+                  onChanged: (v) => setState(() => _enabled = v),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  children: _emojis.map((e) {
+                    final selected = _emoji == e;
+                    return ChoiceChip(
+                      label: Text(e, style: const TextStyle(fontSize: 18)),
+                      selected: selected,
+                      onSelected: (_) => setState(() => _emoji = e),
+                    );
+                  }).toList(growable: false),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _messageController,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'نص الرسالة',
+                    hintText: 'مثال: كل الشكر لفريق الشيفت الصباحي على المجهود الرائع اليوم!',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  onPressed: _saving ? null : _save,
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.campaign_rounded),
+                  label: Text(_saving ? 'جاري النشر...' : 'حفظ ونشر الرسالة'),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -1015,84 +1168,48 @@ class _UsersManagementTabState extends ConsumerState<_UsersManagementTab> {
   }
 }
 
-class _DataControlTab extends ConsumerWidget {
+class _DataControlTab extends ConsumerStatefulWidget {
   const _DataControlTab();
 
-  Future<void> _editItemDialog(
-    BuildContext context,
-    WidgetRef ref,
-    WarehouseItem item,
-  ) async {
-    final nameCtrl = TextEditingController(text: item.name);
-    final skuCtrl = TextEditingController(text: item.skuBarcode);
-    final unitCtrl = TextEditingController(text: item.defaultUnit);
+  @override
+  ConsumerState<_DataControlTab> createState() => _DataControlTabState();
+}
 
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('تعديل بيانات الصنف'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: skuCtrl,
-              decoration: const InputDecoration(labelText: 'الباركود / SKU'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'اسم الصنف'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: unitCtrl,
-              decoration: const InputDecoration(labelText: 'الوحدة الافتراضية'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('إلغاء'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(minimumSize: const Size(90, 44)),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('حفظ'),
-          ),
-        ],
-      ),
+class _DataControlTabState extends ConsumerState<_DataControlTab> {
+  final TextEditingController _itemSearchController = TextEditingController();
+  String _itemQuery = '';
+
+  @override
+  void dispose() {
+    _itemSearchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _scanItemToSearch() async {
+    final code = await BarcodeScannerSheet.show(
+      context,
+      title: 'ابحث عن صنف بالباركود',
     );
-
-    if (ok == true) {
-      try {
-        await ref.read(itemsRepositoryProvider).updateItem(
-              id: item.id,
-              skuBarcode: skuCtrl.text,
-              name: nameCtrl.text,
-              defaultUnit: unitCtrl.text,
-            );
-        ref.invalidate(itemsListProvider);
-        ref.invalidate(allItemsProvider);
-      } catch (err) {
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(SupabaseErrorMapper.map(err).message),
-            backgroundColor: AppTheme.errorColor,
-          ),
-        );
-      }
+    if (code != null && mounted) {
+      final clean = code.trim();
+      _itemSearchController.text = clean;
+      setState(() => _itemQuery = clean);
     }
-
-    nameCtrl.dispose();
-    skuCtrl.dispose();
-    unitCtrl.dispose();
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final items = ref.watch(allItemsProvider).valueOrNull ?? const [];
+    final q = _itemQuery.trim().toLowerCase();
+    final filteredItems = q.isEmpty
+        ? items
+        : items
+            .where(
+              (it) =>
+                  it.name.toLowerCase().contains(q) ||
+                  it.skuBarcode.toLowerCase().contains(q),
+            )
+            .toList(growable: false);
     final orders =
         ref.watch(workOrdersSummaryStreamProvider).valueOrNull ?? const [];
     final logs =
@@ -1163,10 +1280,44 @@ class _DataControlTab extends ConsumerWidget {
         ),
         const SizedBox(height: 20),
         Text(
-          'إدارة الأصناف (${items.length})',
+          q.isEmpty
+              ? 'إدارة الأصناف (${items.length})'
+              : 'إدارة الأصناف (عرض ${filteredItems.length} من ${items.length})',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _itemSearchController,
+                onChanged: (val) => setState(() => _itemQuery = val),
+                decoration: InputDecoration(
+                  hintText: 'ابحث باسم الصنف أو الباركود للتعديل...',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _itemQuery.isNotEmpty
+                      ? IconButton(
+                          onPressed: () {
+                            _itemSearchController.clear();
+                            setState(() => _itemQuery = '');
+                          },
+                          icon: const Icon(Icons.clear_rounded),
+                        )
+                      : null,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 52,
+              child: OutlinedButton(
+                onPressed: _scanItemToSearch,
+                child: const Icon(Icons.qr_code_scanner_rounded),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
         if (items.isEmpty)
           const Card(
             child: Padding(
@@ -1174,8 +1325,15 @@ class _DataControlTab extends ConsumerWidget {
               child: Text('لا توجد أصناف مسجلة بعد.'),
             ),
           )
+        else if (filteredItems.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('لا توجد أصناف مطابقة للبحث.'),
+            ),
+          )
         else
-          ...items.map((item) {
+          ...filteredItems.map((item) {
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Card(
@@ -1188,7 +1346,8 @@ class _DataControlTab extends ConsumerWidget {
                       IconButton(
                         tooltip: 'تعديل',
                         icon: const Icon(Icons.edit_outlined),
-                        onPressed: () => _editItemDialog(context, ref, item),
+                        onPressed: () =>
+                            EditItemDialog.show(context, item: item),
                       ),
                       IconButton(
                         tooltip: 'حذف',

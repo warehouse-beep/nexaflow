@@ -156,12 +156,16 @@ class AdminStudioRepository {
       BuiltInFieldsConfig builtIn = BuiltInFieldsConfig.defaults;
       List<String> units = AppConstants.commonUnits;
       List<String> warehouses = AppConstants.defaultWarehouses;
+      AnnouncementBannerConfig banner = AnnouncementBannerConfig.empty;
 
       for (final row in rows) {
         final key = row['key'] as String?;
         final value = row['value'];
         if (key == 'built_in_fields_config' && value is Map<String, dynamic>) {
           builtIn = BuiltInFieldsConfig.fromJson(value);
+        } else if (key == 'announcement_banner' &&
+            value is Map<String, dynamic>) {
+          banner = AnnouncementBannerConfig.fromJson(value);
         } else if (key == 'measurement_units' && value is List) {
           final parsed = value
               .map((e) => e.toString().trim())
@@ -185,6 +189,7 @@ class AdminStudioRepository {
         builtInFields: builtIn,
         units: units,
         warehouses: warehouses,
+        announcementBanner: banner,
       );
     } catch (_) {
       return StudioConfig.defaults;
@@ -254,6 +259,18 @@ class AdminStudioRepository {
       await _client.from('studio_settings').upsert({
         'key': 'warehouses_list',
         'value': warehouses,
+        'updated_by': _client.auth.currentUser?.id,
+      });
+    } catch (error) {
+      throw SupabaseErrorMapper.map(error);
+    }
+  }
+
+  Future<void> saveAnnouncementBanner(AnnouncementBannerConfig banner) async {
+    try {
+      await _client.from('studio_settings').upsert({
+        'key': 'announcement_banner',
+        'value': banner.toJson(),
         'updated_by': _client.auth.currentUser?.id,
       });
     } catch (error) {

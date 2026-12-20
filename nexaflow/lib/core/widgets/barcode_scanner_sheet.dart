@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../utils/feedback_service.dart';
+
 class BarcodeScannerSheet extends StatefulWidget {
   const BarcodeScannerSheet({
     super.key,
@@ -60,6 +62,7 @@ class _BarcodeScannerSheetState extends State<BarcodeScannerSheet> {
     final trimmed = code.trim();
     if (_hasPopped || trimmed.isEmpty) return;
     _hasPopped = true;
+    FeedbackService.onBarcodeScanned();
     Navigator.of(context).pop(trimmed);
   }
 

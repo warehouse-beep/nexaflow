@@ -2,9 +2,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/supabase_config.dart';
 import '../data/engagement_repository.dart';
+import '../domain/team_celebrations.dart';
 
 final engagementRepositoryProvider = Provider<EngagementRepository>((ref) {
   return EngagementRepository(SupabaseConfig.client);
+});
+
+final teamCelebrationsProvider =
+    FutureProvider.autoDispose<TeamCelebrations>((ref) async {
+  return ref.read(engagementRepositoryProvider).fetchTeamCelebrations();
 });
 
 class ActivityTrackerService {

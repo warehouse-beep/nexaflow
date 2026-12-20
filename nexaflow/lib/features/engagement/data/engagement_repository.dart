@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/constants/warehouse_categories.dart';
 import '../../../core/errors/supabase_error_mapper.dart';
+import '../domain/team_celebrations.dart';
 import '../domain/user_engagement_models.dart';
 
 class EngagementRepository {
@@ -79,6 +80,18 @@ class EngagementRepository {
       return MyWarehouseAnalytics.empty;
     } catch (error) {
       throw SupabaseErrorMapper.map(error);
+    }
+  }
+
+  Future<TeamCelebrations> fetchTeamCelebrations() async {
+    try {
+      final dynamic result = await _client.rpc('get_team_celebrations');
+      if (result is Map) {
+        return TeamCelebrations.fromJson(Map<String, dynamic>.from(result));
+      }
+      return TeamCelebrations.empty;
+    } catch (_) {
+      return TeamCelebrations.empty;
     }
   }
 }

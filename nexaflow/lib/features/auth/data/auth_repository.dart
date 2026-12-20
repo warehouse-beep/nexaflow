@@ -97,6 +97,20 @@ class AuthRepository {
     }
   }
 
+  Future<void> updateMyBirthDate(DateTime? birthDate) async {
+    try {
+      final dateStr = birthDate == null
+          ? null
+          : '${birthDate.year.toString().padLeft(4, '0')}-${birthDate.month.toString().padLeft(2, '0')}-${birthDate.day.toString().padLeft(2, '0')}';
+      await _client.rpc(
+        'set_my_birth_date',
+        params: {'p_birth_date': dateStr},
+      );
+    } catch (error) {
+      throw SupabaseErrorMapper.map(error);
+    }
+  }
+
   Future<void> signOut() async {
     try {
       await _client.auth.signOut();

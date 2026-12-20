@@ -13,6 +13,7 @@ class UserProfile {
     this.canViewConsolidatedReport = false,
     this.canViewTeamEngagement = false,
     this.editLogsScope = LogEditScope.none,
+    this.birthDate,
   });
 
   final String id;
@@ -26,6 +27,7 @@ class UserProfile {
   final bool canViewConsolidatedReport;
   final bool canViewTeamEngagement;
   final LogEditScope editLogsScope;
+  final DateTime? birthDate;
 
   bool get canManageWorkOrdersAndItems => role.canManageWorkOrdersAndItems;
   bool get canAccessReports => role == UserRole.admin || canViewReports;
@@ -33,6 +35,32 @@ class UserProfile {
       role == UserRole.admin || canViewConsolidatedReport;
   bool get canAccessTeamEngagement =>
       role == UserRole.admin || canViewTeamEngagement;
+
+  bool get isBirthdayToday {
+    if (birthDate == null) return false;
+    final now = DateTime.now();
+    return birthDate!.month == now.month && birthDate!.day == now.day;
+  }
+
+  UserProfile copyWith({
+    DateTime? birthDate,
+    bool clearBirthDate = false,
+  }) {
+    return UserProfile(
+      id: id,
+      fullName: fullName,
+      employeeCode: employeeCode,
+      role: role,
+      isActive: isActive,
+      createdAt: createdAt,
+      canViewReports: canViewReports,
+      allowedReportScopes: allowedReportScopes,
+      canViewConsolidatedReport: canViewConsolidatedReport,
+      canViewTeamEngagement: canViewTeamEngagement,
+      editLogsScope: editLogsScope,
+      birthDate: clearBirthDate ? null : (birthDate ?? this.birthDate),
+    );
+  }
 
   bool canEditLog(String logCreatedBy) {
     if (role == UserRole.admin || editLogsScope == LogEditScope.all) {
@@ -50,6 +78,7 @@ class UserProfile {
         ? rawScopes.map((e) => e.toString()).toList(growable: false)
         : const <String>[];
     final parsedRole = UserRole.fromDb(json['role'] as String);
+    final rawBirth = json['birth_date']?.toString();
 
     return UserProfile(
       id: json['id'] as String,
@@ -67,6 +96,9 @@ class UserProfile {
       editLogsScope: parsedRole == UserRole.admin
           ? LogEditScope.all
           : LogEditScope.fromDb(json['edit_logs_scope'] as String?),
+      birthDate: rawBirth != null && rawBirth.isNotEmpty
+          ? DateTime.tryParse(rawBirth)
+          : null,
     );
   }
 
@@ -82,6 +114,9 @@ class UserProfile {
       'can_view_consolidated_report': canViewConsolidatedReport,
       'can_view_team_engagement': canViewTeamEngagement,
       'edit_logs_scope': editLogsScope.dbValue,
+      'birth_date': birthDate != null
+          ? '${birthDate!.year.toString().padLeft(4, '0')}-${birthDate!.month.toString().padLeft(2, '0')}-${birthDate!.day.toString().padLeft(2, '0')}'
+          : null,
       'created_at': createdAt.toIso8601String(),
     };
   }

@@ -94,6 +94,7 @@ class WarehouseLogsRepository {
     String? toWarehouse,
     String? notes,
     Map<String, dynamic> customData = const {},
+    DateTime? createdAt,
     XFile? imageFile,
   }) async {
     final user = _client.auth.currentUser;
@@ -174,6 +175,8 @@ class WarehouseLogsRepository {
             'custom_data': customData,
             'image_url': uploadedImageUrl,
             'created_by': user.id,
+            if (createdAt != null)
+              'created_at': createdAt.toUtc().toIso8601String(),
           })
           .select('''
             *,

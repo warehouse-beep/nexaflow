@@ -5,12 +5,15 @@ import 'package:intl/date_symbol_data_local.dart';
 
 import 'core/config/supabase_config.dart';
 import 'core/constants/app_constants.dart';
+import 'core/notifications/local_notification_service.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('ar');
+  await LocalNotificationService.initialize();
 
   String? startupError;
   try {
@@ -33,11 +36,15 @@ class WarehouseOpsApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeModeProvider);
+
     if (startupError != null) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
         title: AppConstants.appName,
         theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: themeMode,
         locale: const Locale('ar', 'EG'),
         supportedLocales: const [Locale('ar'), Locale('ar', 'EG')],
         localizationsDelegates: const [
@@ -72,6 +79,8 @@ class WarehouseOpsApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       title: AppConstants.appName,
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: themeMode,
       locale: const Locale('ar', 'EG'),
       supportedLocales: const [
         Locale('ar'),
