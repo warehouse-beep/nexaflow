@@ -293,7 +293,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
       arenaWeaponCatalog[3],
       arenaWeaponCatalog[5],
     ];
-    final botCount = (widget.room.maxPlayers - 1).clamp(4, 9);
+    final botCount = widget.room.botCount.clamp(0, 9);
     for (int i = 0; i < botCount; i++) {
       final sp = spawns[(i + 1) % spawns.length];
       _entities.add(
@@ -310,6 +310,9 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
           strafeDir: _rng.nextBool() ? 1 : -1,
         ),
       );
+    }
+    if (botCount == 0) {
+      _addKillFeed('غرفة بدون كمبيوتر — بانتظار دخول الزملاء...');
     }
 
     _spawnPickup('gold');
@@ -780,11 +783,17 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
 
   void _updateBot(ArenaFighter bot, double dt) {
     final speedMult = widget.room.difficulty == 'hard'
-        ? 1.08
-        : (widget.room.difficulty == 'easy' ? 0.78 : 0.94);
+        ? 1.0
+        : (widget.room.difficulty == 'easy' ? 0.58 : 0.80);
+    final aimNoise = widget.room.difficulty == 'hard'
+        ? 0.05
+        : (widget.room.difficulty == 'easy' ? 0.30 : 0.14);
     final reactRate = widget.room.difficulty == 'hard'
-        ? 0.85
-        : (widget.room.difficulty == 'easy' ? 0.38 : 0.62);
+        ? 0.65
+        : (widget.room.difficulty == 'easy' ? 0.06 : 0.20);
+    final extraBotDelay = widget.room.difficulty == 'hard'
+        ? 0.0
+        : (widget.room.difficulty == 'easy' ? 0.28 : 0.10);
 
     ArenaFighter? nearestEnemy;
     double nearestDist = 99999;
@@ -803,7 +812,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
     if (nearestEnemy != null) {
       final toX = (nearestEnemy.x - bot.x) / math.max(1.0, nearestDist);
       final toY = (nearestEnemy.y - bot.y) / math.max(1.0, nearestDist);
-      bot.angle = math.atan2(toY, toX);
+      bot.angle = math.atan2(toY, toX) + (_rng.nextDouble() - 0.5) * aimNoise;
 
       bot.strafeTimer -= dt;
       if (bot.strafeTimer <= 0) {
@@ -827,8 +836,9 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
         }
         if (bot.ammo[bot.wpnIdx] == 0) {
           _startReload(bot);
-        } else if (_rng.nextDouble() < reactRate) {
+        } else if (bot.fireCd <= 0 && _rng.nextDouble() < reactRate) {
           _fireWeapon(bot);
+          bot.fireCd += extraBotDelay;
         }
       } else {
         bot.wanderTimer -= dt;
@@ -994,7 +1004,7 @@ class _ArenaGameScreenState extends State<ArenaGameScreen>
       }
 
       final active = _entities.where((e) => !e.eliminated).toList();
-      if (active.length <= 1) {
+      if (_entities.length >= 2 && active.length <= 1) {
         _endMatch(
           active.length == 1
               ? 'الصامد الأخير في الساحة: ${active.first.name}'

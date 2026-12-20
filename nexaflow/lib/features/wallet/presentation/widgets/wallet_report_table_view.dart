@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -495,22 +497,29 @@ class WalletReportTableView extends StatelessWidget {
 
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 740),
-          child: DataTable(
-            showCheckboxColumn: false,
-            headingRowColor: WidgetStatePropertyAll(headerBg),
-            headingRowHeight: 46,
-            dataRowMinHeight: 54,
-            dataRowMaxHeight: 60,
-            columnSpacing: 22,
-            horizontalMargin: 16,
-            columns: columns,
-            rows: rows,
-          ),
-        ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isDesktop = constraints.maxWidth >= 1000;
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: math.max(740.0, constraints.maxWidth),
+              ),
+              child: DataTable(
+                showCheckboxColumn: false,
+                headingRowColor: WidgetStatePropertyAll(headerBg),
+                headingRowHeight: isDesktop ? 52 : 46,
+                dataRowMinHeight: isDesktop ? 58 : 54,
+                dataRowMaxHeight: isDesktop ? 68 : 60,
+                columnSpacing: isDesktop ? 30 : 22,
+                horizontalMargin: isDesktop ? 22 : 16,
+                columns: columns,
+                rows: rows,
+              ),
+            ),
+          );
+        },
       ),
     );
   }

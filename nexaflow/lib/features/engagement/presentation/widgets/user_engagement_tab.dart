@@ -674,20 +674,26 @@ class _UserEngagementTabState extends ConsumerState<UserEngagementTab> {
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(10),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        headingRowHeight: 42,
-                        dataRowMinHeight: 42,
-                        dataRowMaxHeight: 54,
-                        columnSpacing: 16,
-                        headingRowColor: WidgetStatePropertyAll(
-                          AppTheme.primaryColor.withValues(alpha: 0.08),
-                        ),
-                        border: TableBorder.all(
-                          color: AppTheme.borderColor,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isDesktop = constraints.maxWidth >= 800;
+                        return SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                            child: DataTable(
+                              headingRowHeight: isDesktop ? 50 : 42,
+                              dataRowMinHeight: isDesktop ? 48 : 42,
+                              dataRowMaxHeight: isDesktop ? 62 : 54,
+                              columnSpacing: isDesktop ? 28 : 16,
+                              horizontalMargin: isDesktop ? 20 : 12,
+                              headingRowColor: WidgetStatePropertyAll(
+                                AppTheme.primaryColor.withValues(alpha: 0.08),
+                              ),
+                              border: TableBorder.all(
+                                color: AppTheme.borderColor,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
                         columns: const [
                           DataColumn(
                             label: Text(
@@ -831,7 +837,10 @@ class _UserEngagementTabState extends ConsumerState<UserEngagementTab> {
                             ],
                           );
                         }).toList(growable: false),
-                      ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 )

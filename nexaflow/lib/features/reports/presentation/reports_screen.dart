@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -428,60 +430,84 @@ class _SheetTableView extends StatelessWidget {
       );
     }
 
-    return Scrollbar(
-      thumbVisibility: true,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Card(
-            clipBehavior: Clip.antiAlias,
-            child: DataTable(
-              headingRowColor: WidgetStateProperty.all(
-                AppTheme.primaryColor.withValues(alpha: 0.08),
-              ),
-              columnSpacing: 24,
-              horizontalMargin: 16,
-              columns: columns
-                  .map(
-                    (col) => DataColumn(
-                      label: Text(
-                        col,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.primaryColor,
-                        ),
-                      ),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final evenBg = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final oddBg = isDark ? const Color(0xFF162033) : const Color(0xFFF8FAFC);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isDesktop = constraints.maxWidth >= 800;
+        final minTableWidth = math.max(0.0, constraints.maxWidth - 24);
+        return Scrollbar(
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(12),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Card(
+                clipBehavior: Clip.antiAlias,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: minTableWidth),
+                  child: DataTable(
+                    headingRowColor: WidgetStateProperty.all(
+                      AppTheme.primaryColor.withValues(alpha: isDark ? 0.24 : 0.08),
                     ),
-                  )
-                  .toList(growable: false),
-              rows: rows.asMap().entries.map((entry) {
-                final idx = entry.key;
-                final row = entry.value;
-                return DataRow(
-                  color: WidgetStateProperty.all(
-                    idx.isEven ? Colors.white : const Color(0xFFF8FAFC),
-                  ),
-                  cells: columns
-                      .map(
-                        (col) => DataCell(
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 260),
-                            child: Text(
-                              (row[col] ?? '').toString(),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 2,
+                    headingRowHeight: isDesktop ? 50 : 44,
+                    dataRowMinHeight: isDesktop ? 48 : 42,
+                    dataRowMaxHeight: isDesktop ? 68 : 56,
+                    columnSpacing: isDesktop ? 34 : 22,
+                    horizontalMargin: isDesktop ? 22 : 16,
+                    columns: columns
+                        .map(
+                          (col) => DataColumn(
+                            label: Text(
+                              col,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: isDesktop ? 14 : 13,
+                                color: isDark
+                                    ? const Color(0xFF93C5FD)
+                                    : AppTheme.primaryColor,
+                              ),
                             ),
                           ),
+                        )
+                        .toList(growable: false),
+                    rows: rows.asMap().entries.map((entry) {
+                      final idx = entry.key;
+                      final row = entry.value;
+                      return DataRow(
+                        color: WidgetStateProperty.all(
+                          idx.isEven ? evenBg : oddBg,
                         ),
-                      )
-                      .toList(growable: false),
-                );
-              }).toList(growable: false),
+                        cells: columns
+                            .map(
+                              (col) => DataCell(
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: isDesktop ? 380 : 260,
+                                  ),
+                                  child: Text(
+                                    (row[col] ?? '').toString(),
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 2,
+                                    style: TextStyle(
+                                      fontSize: isDesktop ? 13.5 : 13,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                            .toList(growable: false),
+                      );
+                    }).toList(growable: false),
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

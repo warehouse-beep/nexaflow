@@ -570,75 +570,84 @@ class _DepartmentReportTableCard extends StatelessWidget {
                   ],
                 ),
               ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  headingRowHeight: 38,
-                  dataRowMinHeight: 38,
-                  dataRowMaxHeight: 50,
-                  columnSpacing: 18,
-                  headingRowColor: WidgetStatePropertyAll(
-                    color.withValues(alpha: 0.09),
-                  ),
-                  columns: const [
-                    DataColumn(
-                      label: Text(
-                        'الحركة',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    DataColumn(
-                      label: Text(
-                        'الصنف',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    DataColumn(
-                      numeric: true,
-                      label: Text(
-                        'الكمية',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    DataColumn(
-                      label: Text(
-                        'الوحدة',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    DataColumn(
-                      numeric: true,
-                      label: Text(
-                        'العدد',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ],
-                  rows: groupedRows.map((r) {
-                    return DataRow(
-                      cells: [
-                        DataCell(Text(r.movementType)),
-                        DataCell(
-                          Text(
-                            r.itemName,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final isDesktop = constraints.maxWidth >= 700;
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                      child: DataTable(
+                        headingRowHeight: isDesktop ? 48 : 40,
+                        dataRowMinHeight: isDesktop ? 46 : 40,
+                        dataRowMaxHeight: isDesktop ? 60 : 52,
+                        columnSpacing: isDesktop ? 32 : 18,
+                        horizontalMargin: isDesktop ? 20 : 14,
+                        headingRowColor: WidgetStatePropertyAll(
+                          color.withValues(alpha: 0.09),
                         ),
-                        DataCell(
-                          Text(
-                            numFormat.format(r.totalQty),
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: color,
+                        columns: const [
+                          DataColumn(
+                            label: Text(
+                              'الحركة',
+                              style: TextStyle(fontWeight: FontWeight.w800),
                             ),
                           ),
-                        ),
-                        DataCell(Text(r.unit)),
-                        DataCell(Text('${r.count}')),
-                      ],
-                    );
-                  }).toList(growable: false),
-                ),
+                          DataColumn(
+                            label: Text(
+                              'الصنف',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          DataColumn(
+                            numeric: true,
+                            label: Text(
+                              'الكمية',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          DataColumn(
+                            label: Text(
+                              'الوحدة',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          DataColumn(
+                            numeric: true,
+                            label: Text(
+                              'العدد',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ],
+                        rows: groupedRows.map((r) {
+                          return DataRow(
+                            cells: [
+                              DataCell(Text(r.movementType)),
+                              DataCell(
+                                Text(
+                                  r.itemName,
+                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              DataCell(
+                                Text(
+                                  numFormat.format(r.totalQty),
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    color: color,
+                                  ),
+                                ),
+                              ),
+                              DataCell(Text(r.unit)),
+                              DataCell(Text('${r.count}')),
+                            ],
+                          );
+                        }).toList(growable: false),
+                      ),
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -755,71 +764,80 @@ class _WorkOrdersTableCard extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 10),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                headingRowHeight: 40,
-                dataRowMinHeight: 40,
-                dataRowMaxHeight: 52,
-                columnSpacing: 18,
-                headingRowColor: WidgetStatePropertyAll(
-                  AppTheme.primaryColor.withValues(alpha: 0.08),
-                ),
-                border: TableBorder.all(
-                  color: AppTheme.borderColor,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                columns: const [
-                  DataColumn(
-                    label: Text(
-                      'رقم الأمر',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                  DataColumn(
-                    label: Text(
-                      'العميل',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                  DataColumn(
-                    label: Text(
-                      'الصنف',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                  DataColumn(
-                    numeric: true,
-                    label: Text(
-                      'نسبة الإنجاز',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ],
-                rows: openOrders.take(10).map((o) {
-                  return DataRow(
-                    cells: [
-                      DataCell(
-                        Text(
-                          '#${o.orderNumber}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isDesktop = constraints.maxWidth >= 700;
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                    child: DataTable(
+                      headingRowHeight: isDesktop ? 48 : 40,
+                      dataRowMinHeight: isDesktop ? 46 : 40,
+                      dataRowMaxHeight: isDesktop ? 60 : 52,
+                      columnSpacing: isDesktop ? 32 : 18,
+                      horizontalMargin: isDesktop ? 20 : 14,
+                      headingRowColor: WidgetStatePropertyAll(
+                        AppTheme.primaryColor.withValues(alpha: 0.08),
                       ),
-                      DataCell(Text(o.clientName)),
-                      DataCell(Text(o.itemName)),
-                      DataCell(
-                        Text(
-                          '${o.progressPercentage.round()}%',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: o.status.color,
+                      border: TableBorder.all(
+                        color: AppTheme.borderColor,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      columns: const [
+                        DataColumn(
+                          label: Text(
+                            'رقم الأمر',
+                            style: TextStyle(fontWeight: FontWeight.w800),
                           ),
                         ),
-                      ),
-                    ],
-                  );
-                }).toList(growable: false),
-              ),
+                        DataColumn(
+                          label: Text(
+                            'العميل',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        DataColumn(
+                          label: Text(
+                            'الصنف',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        DataColumn(
+                          numeric: true,
+                          label: Text(
+                            'نسبة الإنجاز',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                      rows: openOrders.take(10).map((o) {
+                        return DataRow(
+                          cells: [
+                            DataCell(
+                              Text(
+                                '#${o.orderNumber}',
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            DataCell(Text(o.clientName)),
+                            DataCell(Text(o.itemName)),
+                            DataCell(
+                              Text(
+                                '${o.progressPercentage.round()}%',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: o.status.color,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      }).toList(growable: false),
+                    ),
+                  ),
+                );
+              },
             ),
           ],
         ),

@@ -1574,6 +1574,7 @@ class ArenaOpenRoom {
     required this.status,
     required this.playersCount,
     required this.updatedAtMs,
+    this.botCount = 0,
   });
 
   final String id;
@@ -1589,6 +1590,7 @@ class ArenaOpenRoom {
   final String status;
   final int playersCount;
   final int updatedAtMs;
+  final int botCount;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -1604,6 +1606,7 @@ class ArenaOpenRoom {
         'status': status,
         'playersCount': playersCount,
         'updatedAtMs': updatedAtMs,
+        'botCount': botCount,
       };
 
   factory ArenaOpenRoom.fromJson(Map<String, dynamic> map) {
@@ -1621,6 +1624,7 @@ class ArenaOpenRoom {
       status: map['status']?.toString() ?? 'waiting',
       playersCount: (map['playersCount'] as num?)?.toInt() ?? 1,
       updatedAtMs: (map['updatedAtMs'] as num?)?.toInt() ?? 0,
+      botCount: ((map['botCount'] as num?)?.toInt() ?? 0).clamp(0, 9),
     );
   }
 }

@@ -35,8 +35,9 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
   int _selectedStageIdx = 0;
   int _lives = 3;
   int _maxPlayers = 8;
+  int _botCount = 0;
   int _durationSec = 180;
-  String _difficulty = 'medium';
+  String _difficulty = 'easy';
 
   List<ArenaOpenRoom> _openRooms = const [];
   StreamSubscription<List<ArenaOpenRoom>>? _roomsSub;
@@ -164,6 +165,7 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
       status: 'playing',
       playersCount: 1,
       updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+      botCount: _botCount,
     );
     await _launchMatch(room, asHost: true);
   }
@@ -608,7 +610,7 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'أنشئ غرفة الآن وسيتم بثها تلقائياً لكل زملائك في التطبيق والمتصفح، مع ملء المقاعد المتبقية بمقاتلين أذكياء.',
+                  'أنشئ غرفة الآن وسيتم بثها تلقائياً لكل زملائك في التطبيق والمتصفح، ويمكنك اختيار اللعب بدون كمبيوتر أو تحديد عدد مقاتلي الجهاز.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12.5),
                 ),
@@ -667,7 +669,12 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
                           runSpacing: 4,
                           children: [
                             _tagChip('♥ ${room.lives} أرواح', const Color(0xFFFCA5A5)),
-                            _tagChip('${room.maxPlayers} مقاتلين', const Color(0xFF7DD3FC)),
+                            _tagChip(
+                              room.botCount == 0
+                                  ? 'بدون كمبيوتر'
+                                  : '${room.botCount} كمبيوتر',
+                              const Color(0xFF7DD3FC),
+                            ),
                             _tagChip('${room.durationSec ~/ 60} د', const Color(0xFFA7F3D0)),
                           ],
                         ),
@@ -838,21 +845,29 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
             const SizedBox(width: 8),
             Expanded(
               child: DropdownButtonFormField<int>(
-                key: ValueKey('maxp_$_maxPlayers'),
-                initialValue: _maxPlayers,
+                key: ValueKey('bots_$_botCount'),
+                initialValue: _botCount,
                 decoration: InputDecoration(
-                  labelText: 'عدد المقاتلين',
+                  labelText: 'الكمبيوتر (البوتات)',
                   filled: true,
                   fillColor: const Color(0xFF0F172A),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 items: const [
-                  DropdownMenuItem(value: 6, child: Text('6 لاعبين')),
-                  DropdownMenuItem(value: 8, child: Text('8 لاعبين')),
-                  DropdownMenuItem(value: 10, child: Text('10 لاعبين')),
+                  DropdownMenuItem(value: 0, child: Text('بدون كمبيوتر (زملاء فقط)')),
+                  DropdownMenuItem(value: 1, child: Text('1 كمبيوتر')),
+                  DropdownMenuItem(value: 2, child: Text('2 كمبيوتر')),
+                  DropdownMenuItem(value: 4, child: Text('4 كمبيوتر')),
+                  DropdownMenuItem(value: 6, child: Text('6 كمبيوتر')),
+                  DropdownMenuItem(value: 8, child: Text('8 كمبيوتر')),
                 ],
                 onChanged: (v) {
-                  if (v != null) setState(() => _maxPlayers = v);
+                  if (v != null) {
+                    setState(() {
+                      _botCount = v;
+                      if (v + 1 > _maxPlayers) _maxPlayers = (v + 1).clamp(2, 10);
+                    });
+                  }
                 },
               ),
             ),
@@ -887,13 +902,13 @@ class _ArenaLobbyScreenState extends ConsumerState<ArenaLobbyScreen>
                 key: ValueKey('diff_$_difficulty'),
                 initialValue: _difficulty,
                 decoration: InputDecoration(
-                  labelText: 'ذكاء المنافسين',
+                  labelText: 'مهارة الكمبيوتر',
                   filled: true,
                   fillColor: const Color(0xFF0F172A),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                 ),
                 items: const [
-                  DropdownMenuItem(value: 'easy', child: Text('سهل')),
+                  DropdownMenuItem(value: 'easy', child: Text('سهل (مناسب للجميع)')),
                   DropdownMenuItem(value: 'medium', child: Text('متوسط')),
                   DropdownMenuItem(value: 'hard', child: Text('محترف')),
                 ],

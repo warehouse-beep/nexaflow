@@ -907,11 +907,14 @@
               </select>
             </div>
             <div class="field">
-              <label for="botsSelect">عدد اللاعبين في الغرفة</label>
+              <label for="botsSelect">عدد مقاتلي الكمبيوتر (البوتات)</label>
               <select id="botsSelect">
-                <option value="5">6 لاعبين</option>
-                <option value="7" selected>8 لاعبين</option>
-                <option value="9">10 لاعبين</option>
+                <option value="0" selected>بدون كمبيوتر (زملاء فقط)</option>
+                <option value="1">1 كمبيوتر</option>
+                <option value="2">2 كمبيوتر</option>
+                <option value="4">4 كمبيوتر</option>
+                <option value="6">6 كمبيوتر</option>
+                <option value="8">8 كمبيوتر</option>
               </select>
             </div>
             <div class="field">
@@ -923,10 +926,10 @@
               </select>
             </div>
             <div class="field">
-              <label for="difficultySelect">مستوى المنافسين</label>
+              <label for="difficultySelect">مهارة الكمبيوتر</label>
               <select id="difficultySelect">
-                <option value="easy">سهل</option>
-                <option value="medium" selected>متوسط</option>
+                <option value="easy" selected>سهل (مناسب للجميع)</option>
+                <option value="medium">متوسط</option>
                 <option value="hard">صعب</option>
               </select>
             </div>
@@ -2123,7 +2126,8 @@
           stage: Number(stageSelect.value) || 0,
           category: categorySelect.value,
           lives: Number(livesSelect.value) || 3,
-          maxPlayers: (Number(botsSelect.value) || 7) + 1,
+          botCount: Number.isFinite(Number(botsSelect.value)) ? clamp(Number(botsSelect.value), 0, 9) : 0,
+          maxPlayers: Math.max(8, (Number.isFinite(Number(botsSelect.value)) ? clamp(Number(botsSelect.value), 0, 9) : 0) + 1),
           duration: Number(durationSelect.value) || 180,
           difficulty: difficultySelect.value,
           players: 1,
@@ -2213,11 +2217,12 @@
         roomsList.innerHTML = openRoomsCache.map(r => {
           const st = STAGES[r.stage] || STAGES[0];
           const statusLabel = r.status === 'playing' ? 'جارية الآن' : 'بانتظار لاعبين';
+          const botLabel = typeof r.botCount === 'number' && r.botCount > 0 ? `${r.botCount} كمبيوتر` : 'بدون كمبيوتر';
           return `
             <div class="room-card">
               <div class="room-card-info">
                 <div class="room-card-title">${escapeHtml(r.title)}</div>
-                <div class="room-card-meta">بواسطة ${escapeHtml(r.hostName)} · ${escapeHtml(st.shortTitle)} · ${r.lives} أرواح · ${statusLabel}</div>
+                <div class="room-card-meta">بواسطة ${escapeHtml(r.hostName)} · ${escapeHtml(st.shortTitle)} · ${r.lives} أرواح · ${botLabel} · ${statusLabel}</div>
               </div>
               <button class="btn-secondary" style="background:var(--emerald);color:#062118;border:none;font-weight:800;" data-join-room="${escapeHtml(r.id)}">انضمام مباشر</button>
             </div>`;
@@ -2242,8 +2247,13 @@
         categorySelect.value = room.category || 'warehouse';
         livesSelect.value = String(room.lives || 3);
         durationSelect.value = String(room.duration || 180);
-        difficultySelect.value = room.difficulty || 'medium';
-        botsSelect.value = String(Math.max(5, Math.min(9, (room.maxPlayers || 8) - 1)));
+        difficultySelect.value = room.difficulty || 'easy';
+        const roomBots = typeof room.botCount === 'number' ? clamp(room.botCount, 0, 9) : 0;
+        if ([0, 1, 2, 4, 6, 8].includes(roomBots)) {
+          botsSelect.value = String(roomBots);
+        } else {
+          botsSelect.value = '0';
+        }
         updateStageDescription();
         if (serverApiAvailable) {
           try { await fetch(`/api/rooms/${encodeURIComponent(room.id)}/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (_) {}
@@ -2848,9 +2858,10 @@
         }
 
         maxLives = Number(livesSelect.value) || 3;
-        const botCount = Number(botsSelect.value) || 7;
+        const parsedBots = Number(botsSelect.value);
+        const botCount = Number.isFinite(parsedBots) ? clamp(parsedBots, 0, 9) : 0;
         timeRemaining = Number(durationSelect.value) || 180;
-        difficulty = difficultySelect.value || 'medium';
+        difficulty = difficultySelect.value || 'easy';
 
         const pool = [...cat.names.filter(n => n !== playerName)].sort(() => Math.random() - 0.5);
         const spawns = [...SPAWN_POINTS].sort(() => Math.random() - 0.5);
@@ -2878,6 +2889,9 @@
             spawn: spawns[(i + 1) % spawns.length],
             weapons: botBaseWeapons,
           }));
+        }
+        if (botCount === 0) {
+          addKillFeed('غرفة بدون كمبيوتر — بانتظار دخول الزملاء!');
         }
 
         spawnPickup('gold'); spawnPickup('gold'); spawnPickup('star');
@@ -3158,7 +3172,7 @@
           if (victim.isPlayer) addFloatText(victim.x, victim.y - 26, `باقي ${victim.lives} أرواح`, '#FCA5A5', 16);
         }
 
-        if (entities.filter(e => !e.eliminated).length <= 1) endMatch('صمد حتى النهاية وانتصر بالبقاء');
+        if (entities.length >= 2 && entities.filter(e => !e.eliminated).length <= 1) endMatch('صمد حتى النهاية وانتصر بالبقاء');
       }
 
       // ---------- Bot AI (respects player stealth & elevation!) ----------
@@ -3173,9 +3187,10 @@
       }
 
       function updateBot(bot, dt) {
-        const speedMult = difficulty === 'easy' ? 0.72 : (difficulty === 'hard' ? 1.0 : 0.86);
-        const aimNoise = difficulty === 'easy' ? 0.24 : (difficulty === 'hard' ? 0.055 : 0.13);
-        const reactRate = difficulty === 'easy' ? 0.55 : (difficulty === 'hard' ? 0.96 : 0.76);
+        const speedMult = difficulty === 'easy' ? 0.58 : (difficulty === 'hard' ? 1.0 : 0.80);
+        const aimNoise = difficulty === 'easy' ? 0.34 : (difficulty === 'hard' ? 0.055 : 0.14);
+        const reactRate = difficulty === 'easy' ? 0.08 : (difficulty === 'hard' ? 0.72 : 0.22);
+        const extraBotDelay = difficulty === 'easy' ? 0.26 : (difficulty === 'hard' ? 0 : 0.10);
 
         let nearest = null, nearestDist = 99999;
         for (const e of entities) {
@@ -3205,7 +3220,10 @@
             else { moveX = perpX; moveY = perpY; }
 
             if (bot.ammo[bot.wpnIdx] === 0) startReload(bot);
-            else if (Math.random() < reactRate) fireWeapon(bot);
+            else if (bot.fireCd <= 0 && Math.random() < reactRate) {
+              fireWeapon(bot);
+              bot.fireCd += extraBotDelay;
+            }
           } else {
             bot.wanderTimer -= dt;
             if (bot.wanderTimer <= 0) { bot.wanderAngle = Math.atan2(toY, toX) + (Math.random() - 0.5) * 1.1; bot.wanderTimer = 0.6 + Math.random() * 0.5; }
@@ -4607,6 +4625,7 @@
             stage: Number(stageSelect.value) || 0,
             category: categorySelect.value,
             lives: Number(livesSelect.value) || 3,
+            botCount: 0,
             maxPlayers: 8,
             duration: Number(durationSelect.value) || 180,
             difficulty: difficultySelect.value,

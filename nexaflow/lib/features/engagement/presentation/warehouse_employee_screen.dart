@@ -365,74 +365,82 @@ class _WarehouseEmployeeScreenState
                                 'ابدأ بتسجيل الحركات ليظهر لك جدول تقدمك اليومي هنا.',
                           )
                         else
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: DataTable(
-                              headingRowHeight: 40,
-                              dataRowMinHeight: 40,
-                              dataRowMaxHeight: 50,
-                              columnSpacing: 22,
-                              headingRowColor: WidgetStatePropertyAll(
-                                AppTheme.primaryColor.withValues(alpha: 0.08),
-                              ),
-                              border: TableBorder.all(
-                                color: AppTheme.borderColor,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              columns: const [
-                                DataColumn(
-                                  label: Text(
-                                    'التاريخ',
-                                    style:
-                                        TextStyle(fontWeight: FontWeight.w800),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final isDesktop = constraints.maxWidth >= 700;
+                              return SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minWidth: constraints.maxWidth,
                                   ),
-                                ),
-                                DataColumn(
-                                  numeric: true,
-                                  label: Text(
-                                    'الحركات',
-                                    style:
-                                        TextStyle(fontWeight: FontWeight.w800),
-                                  ),
-                                ),
-                                DataColumn(
-                                  numeric: true,
-                                  label: Text(
-                                    'إجمالي الكمية',
-                                    style:
-                                        TextStyle(fontWeight: FontWeight.w800),
-                                  ),
-                                ),
-                              ],
-                              rows: data.dailySeries.map((point) {
-                                final dt = DateTime.tryParse(point.dayIso);
-                                final dateLabel = dt != null
-                                    ? AppDateFormatter.formatShortDate(dt)
-                                    : point.dayIso;
-                                return DataRow(
-                                  cells: [
-                                    DataCell(Text(dateLabel)),
-                                    DataCell(
-                                      Text(
-                                        '${point.logsCount}',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          color: AppTheme.primaryColor,
+                                  child: DataTable(
+                                    headingRowHeight: isDesktop ? 48 : 40,
+                                    dataRowMinHeight: isDesktop ? 46 : 40,
+                                    dataRowMaxHeight: isDesktop ? 58 : 50,
+                                    columnSpacing: isDesktop ? 36 : 22,
+                                    horizontalMargin: isDesktop ? 22 : 14,
+                                    headingRowColor: WidgetStatePropertyAll(
+                                      AppTheme.primaryColor.withValues(alpha: 0.08),
+                                    ),
+                                    border: TableBorder.all(
+                                      color: AppTheme.borderColor,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    columns: const [
+                                      DataColumn(
+                                        label: Text(
+                                          'التاريخ',
+                                          style: TextStyle(fontWeight: FontWeight.w800),
                                         ),
                                       ),
-                                    ),
-                                    DataCell(
-                                      Text(
-                                        _numFormat.format(point.totalQuantity),
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
+                                      DataColumn(
+                                        numeric: true,
+                                        label: Text(
+                                          'الحركات',
+                                          style: TextStyle(fontWeight: FontWeight.w800),
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                );
-                              }).toList(growable: false),
-                            ),
+                                      DataColumn(
+                                        numeric: true,
+                                        label: Text(
+                                          'إجمالي الكمية',
+                                          style: TextStyle(fontWeight: FontWeight.w800),
+                                        ),
+                                      ),
+                                    ],
+                                    rows: data.dailySeries.map((point) {
+                                      final dt = DateTime.tryParse(point.dayIso);
+                                      final dateLabel = dt != null
+                                          ? AppDateFormatter.formatShortDate(dt)
+                                          : point.dayIso;
+                                      return DataRow(
+                                        cells: [
+                                          DataCell(Text(dateLabel)),
+                                          DataCell(
+                                            Text(
+                                              '${point.logsCount}',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                color: AppTheme.primaryColor,
+                                              ),
+                                            ),
+                                          ),
+                                          DataCell(
+                                            Text(
+                                              _numFormat.format(point.totalQuantity),
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    }).toList(growable: false),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                       ],
                     ),
@@ -453,20 +461,28 @@ class _WarehouseEmployeeScreenState
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: 10),
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: DataTable(
-                              headingRowHeight: 40,
-                              dataRowMinHeight: 40,
-                              dataRowMaxHeight: 50,
-                              columnSpacing: 18,
-                              headingRowColor: WidgetStatePropertyAll(
-                                const Color(0xFF15803D).withValues(alpha: 0.08),
-                              ),
-                              border: TableBorder.all(
-                                color: AppTheme.borderColor,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final isDesktop = constraints.maxWidth >= 700;
+                              return SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minWidth: constraints.maxWidth,
+                                  ),
+                                  child: DataTable(
+                                    headingRowHeight: isDesktop ? 48 : 40,
+                                    dataRowMinHeight: isDesktop ? 46 : 40,
+                                    dataRowMaxHeight: isDesktop ? 58 : 50,
+                                    columnSpacing: isDesktop ? 32 : 18,
+                                    horizontalMargin: isDesktop ? 22 : 14,
+                                    headingRowColor: WidgetStatePropertyAll(
+                                      const Color(0xFF15803D).withValues(alpha: 0.08),
+                                    ),
+                                    border: TableBorder.all(
+                                      color: AppTheme.borderColor,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
                               columns: const [
                                 DataColumn(
                                   label: Text(
@@ -534,7 +550,10 @@ class _WarehouseEmployeeScreenState
                                   ],
                                 );
                               }).toList(growable: false),
-                            ),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                         ],
                       ),
