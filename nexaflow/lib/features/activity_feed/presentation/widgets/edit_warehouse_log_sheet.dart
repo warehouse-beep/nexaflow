@@ -14,6 +14,7 @@ import '../../../admin_studio/domain/custom_field_definition.dart';
 import '../../../admin_studio/domain/studio_settings.dart';
 import '../../../admin_studio/presentation/admin_studio_providers.dart';
 import '../../../admin_studio/presentation/widgets/dynamic_fields_form_section.dart';
+import '../../../auth/presentation/auth_providers.dart';
 import '../../../items/domain/warehouse_item.dart';
 import '../../../items/presentation/items_providers.dart';
 import '../../../shipping/presentation/shipping_providers.dart';
@@ -74,6 +75,7 @@ class _EditWarehouseLogSheetState extends ConsumerState<EditWarehouseLogSheet> {
   Uint8List? _newImageBytes;
   bool _removeExistingImage = false;
   bool _isSaving = false;
+  bool _isDeleting = false;
   late DateTime _createdAt;
 
   @override
@@ -431,8 +433,73 @@ class _EditWarehouseLogSheetState extends ConsumerState<EditWarehouseLogSheet> {
     }
   }
 
+  Future<void> _confirmAndDelete() async {
+    if (_isSaving || _isDeleting) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد حذف الحركة'),
+        content: Text(
+          'هل أنت متأكد من حذف حركة «${widget.log.itemName}» نهائياً؟\n'
+          'لا يمكن التراجع عن هذا الإجراء بعد التنفيذ.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.errorColor,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            icon: const Icon(Icons.delete_outline_rounded, size: 18),
+            label: const Text('حذف نهائي'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isDeleting = true);
+    try {
+      await ref.read(warehouseLogsRepositoryProvider).deleteLog(widget.log.id);
+      ref.invalidate(activityFeedStreamProvider);
+      ref.invalidate(workOrdersSummaryStreamProvider);
+      if (widget.log.workOrderId != null) {
+        ref.invalidate(
+          workOrderDetailStreamProvider(widget.log.workOrderId!),
+        );
+        ref.invalidate(
+          workOrderTimelineStreamProvider(widget.log.workOrderId!),
+        );
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم حذف الحركة بنجاح'),
+          backgroundColor: AppTheme.successColor,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(SupabaseErrorMapper.map(error).message),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isDeleting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final profile = ref.watch(currentUserProfileProvider);
+    final canDelete =
+        profile != null && profile.canDeleteLog(widget.log.createdBy);
     final studioConfig =
         ref.watch(studioConfigStreamProvider).valueOrNull ??
             StudioConfig.defaults;
@@ -978,7 +1045,9 @@ class _EditWarehouseLogSheetState extends ConsumerState<EditWarehouseLogSheet> {
 
               const SizedBox(height: 18),
               ElevatedButton.icon(
-                onPressed: _isSaving ? null : () => _save(studioConfig),
+                onPressed: (_isSaving || _isDeleting)
+                    ? null
+                    : () => _save(studioConfig),
                 icon: _isSaving
                     ? const SizedBox(
                         width: 20,
@@ -991,6 +1060,31 @@ class _EditWarehouseLogSheetState extends ConsumerState<EditWarehouseLogSheet> {
                     : const Icon(Icons.save_rounded),
                 label: Text(_isSaving ? 'جاري حفظ التعديل...' : 'حفظ التعديلات'),
               ),
+              if (canDelete) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.errorColor,
+                    side: const BorderSide(color: AppTheme.errorColor),
+                  ),
+                  onPressed: (_isSaving || _isDeleting)
+                      ? null
+                      : _confirmAndDelete,
+                  icon: _isDeleting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppTheme.errorColor,
+                          ),
+                        )
+                      : const Icon(Icons.delete_outline_rounded),
+                  label: Text(
+                    _isDeleting ? 'جاري حذف الحركة...' : 'حذف هذه الحركة نهائياً',
+                  ),
+                ),
+              ],
             ],
           ),
         ),

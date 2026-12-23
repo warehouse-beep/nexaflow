@@ -303,6 +303,7 @@ class AdminStudioRepository {
     bool canViewConsolidatedReport = false,
     bool canViewTeamEngagement = false,
     LogEditScope editLogsScope = LogEditScope.none,
+    LogEditScope deleteLogsScope = LogEditScope.none,
     bool canViewWalletReports = false,
     double annualLeaveBalance = 21,
   }) async {
@@ -320,6 +321,7 @@ class AdminStudioRepository {
           'p_can_view_consolidated_report': canViewConsolidatedReport,
           'p_can_view_team_engagement': canViewTeamEngagement,
           'p_edit_logs_scope': editLogsScope.dbValue,
+          'p_delete_logs_scope': deleteLogsScope.dbValue,
           'p_can_view_wallet_reports': canViewWalletReports,
           'p_annual_leave_balance': annualLeaveBalance,
         },
@@ -345,6 +347,7 @@ class AdminStudioRepository {
     bool canViewConsolidatedReport = false,
     bool canViewTeamEngagement = false,
     LogEditScope editLogsScope = LogEditScope.none,
+    LogEditScope deleteLogsScope = LogEditScope.none,
     bool canViewWalletReports = false,
     double annualLeaveBalance = 21,
   }) async {
@@ -362,6 +365,7 @@ class AdminStudioRepository {
           'p_can_view_consolidated_report': canViewConsolidatedReport,
           'p_can_view_team_engagement': canViewTeamEngagement,
           'p_edit_logs_scope': editLogsScope.dbValue,
+          'p_delete_logs_scope': deleteLogsScope.dbValue,
           'p_can_view_wallet_reports': canViewWalletReports,
           'p_annual_leave_balance': annualLeaveBalance,
         },

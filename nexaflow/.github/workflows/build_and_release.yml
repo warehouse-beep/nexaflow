@@ -402,7 +402,8 @@ jobs:
 
   publish_release:
     name: Publish GitHub Release & Notify App Users
-    needs: [prepare, build_android_web, build_windows]
+    needs: [prepare, build_android_web, build_windows, deploy_pages]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build_android_web.result == 'success' && needs.build_windows.result == 'success' }}
     runs-on: ubuntu-latest
 
     steps:

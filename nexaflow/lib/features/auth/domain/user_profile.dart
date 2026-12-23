@@ -13,6 +13,7 @@ class UserProfile {
     this.canViewConsolidatedReport = false,
     this.canViewTeamEngagement = false,
     this.editLogsScope = LogEditScope.none,
+    this.deleteLogsScope = LogEditScope.none,
     this.birthDate,
     this.canViewWalletReports = false,
     this.annualLeaveBalance = 21,
@@ -29,6 +30,7 @@ class UserProfile {
   final bool canViewConsolidatedReport;
   final bool canViewTeamEngagement;
   final LogEditScope editLogsScope;
+  final LogEditScope deleteLogsScope;
   final DateTime? birthDate;
   final bool canViewWalletReports;
   final double annualLeaveBalance;
@@ -70,6 +72,7 @@ class UserProfile {
       canViewConsolidatedReport: canViewConsolidatedReport,
       canViewTeamEngagement: canViewTeamEngagement,
       editLogsScope: editLogsScope,
+      deleteLogsScope: deleteLogsScope,
       birthDate: clearBirthDate ? null : (birthDate ?? this.birthDate),
       canViewWalletReports: canViewWalletReports,
       annualLeaveBalance: annualLeaveBalance ?? this.annualLeaveBalance,
@@ -82,6 +85,17 @@ class UserProfile {
       return true;
     }
     if (editLogsScope == LogEditScope.own) {
+      return logCreatedBy == id;
+    }
+    return false;
+  }
+
+  bool canDeleteLog(String logCreatedBy) {
+    if (isWalletOnly || isViewer) return false;
+    if (role == UserRole.admin || deleteLogsScope == LogEditScope.all) {
+      return true;
+    }
+    if (deleteLogsScope == LogEditScope.own) {
       return logCreatedBy == id;
     }
     return false;
@@ -112,6 +126,9 @@ class UserProfile {
       editLogsScope: parsedRole == UserRole.admin
           ? LogEditScope.all
           : LogEditScope.fromDb(json['edit_logs_scope'] as String?),
+      deleteLogsScope: parsedRole == UserRole.admin
+          ? LogEditScope.all
+          : LogEditScope.fromDb(json['delete_logs_scope'] as String?),
       birthDate: rawBirth != null && rawBirth.isNotEmpty
           ? DateTime.tryParse(rawBirth)
           : null,
@@ -134,6 +151,7 @@ class UserProfile {
       'can_view_consolidated_report': canViewConsolidatedReport,
       'can_view_team_engagement': canViewTeamEngagement,
       'edit_logs_scope': editLogsScope.dbValue,
+      'delete_logs_scope': deleteLogsScope.dbValue,
       'can_view_wallet_reports': canViewWalletReports,
       'annual_leave_balance': annualLeaveBalance,
       'birth_date': birthDate != null

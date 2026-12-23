@@ -308,4 +308,29 @@ class WarehouseLogsRepository {
       throw SupabaseErrorMapper.map(error);
     }
   }
+
+  Future<void> deleteLog(String logId) async {
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw const AppException('يجب تسجيل الدخول لحذف الحركات.');
+    }
+
+    try {
+      final deleted = await _client
+          .from('warehouse_logs')
+          .delete()
+          .eq('id', logId)
+          .select('id')
+          .maybeSingle();
+
+      if (deleted == null) {
+        throw const AppException(
+          'تعذر حذف الحركة: لا تملك صلاحية الحذف أو أن الحركة غير موجودة.',
+        );
+      }
+    } catch (error) {
+      if (error is AppException) rethrow;
+      throw SupabaseErrorMapper.map(error);
+    }
+  }
 }

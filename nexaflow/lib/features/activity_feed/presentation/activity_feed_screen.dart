@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/constants/warehouse_categories.dart';
+import '../../../core/errors/supabase_error_mapper.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/utils/date_formatter.dart';
@@ -16,6 +17,7 @@ import '../../admin_studio/presentation/admin_studio_providers.dart';
 import '../../auth/domain/user_profile.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../engagement/presentation/engagement_providers.dart';
+import '../../shipping/presentation/shipping_providers.dart';
 import '../domain/warehouse_log.dart';
 import 'activity_feed_providers.dart';
 import 'widgets/edit_warehouse_log_sheet.dart';
@@ -43,6 +45,59 @@ class _ActivityFeedScreenState extends ConsumerState<ActivityFeedScreen> {
     return qty == qty.truncateToDouble()
         ? qty.toInt().toString()
         : qty.toStringAsFixed(2);
+  }
+
+  Future<void> _confirmAndDeleteLog(WarehouseLog log) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تأكيد حذف الحركة'),
+        content: Text(
+          'هل أنت متأكد من حذف حركة «${log.itemName}» (${_formatQty(log.quantity)} ${log.unit})؟\n'
+          'لا يمكن التراجع عن هذا الإجراء بعد التنفيذ.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.errorColor,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            icon: const Icon(Icons.delete_outline_rounded, size: 18),
+            label: const Text('حذف نهائي'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await ref.read(warehouseLogsRepositoryProvider).deleteLog(log.id);
+      ref.invalidate(activityFeedStreamProvider);
+      ref.invalidate(workOrdersSummaryStreamProvider);
+      if (log.workOrderId != null) {
+        ref.invalidate(workOrderDetailStreamProvider(log.workOrderId!));
+        ref.invalidate(workOrderTimelineStreamProvider(log.workOrderId!));
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم حذف الحركة بنجاح'),
+          backgroundColor: AppTheme.successColor,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(SupabaseErrorMapper.map(error).message),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+    }
   }
 
   @override
@@ -552,6 +607,8 @@ class _ActivityFeedScreenState extends ConsumerState<ActivityFeedScreen> {
                         final log = logs[index];
                         final canEdit =
                             profile != null && profile.canEditLog(log.createdBy);
+                        final canDelete = profile != null &&
+                            profile.canDeleteLog(log.createdBy);
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 10),
                           child: WarehouseLogCard(
@@ -562,6 +619,9 @@ class _ActivityFeedScreenState extends ConsumerState<ActivityFeedScreen> {
                                     .push('/shipping/work-order/${log.workOrderId}'),
                             onEdit: canEdit
                                 ? () => EditWarehouseLogSheet.show(context, log: log)
+                                : null,
+                            onDelete: canDelete
+                                ? () => _confirmAndDeleteLog(log)
                                 : null,
                           ),
                         );
@@ -659,6 +719,8 @@ class _ActivityFeedScreenState extends ConsumerState<ActivityFeedScreen> {
                   );
                   final canEdit =
                       profile != null && profile.canEditLog(log.createdBy);
+                  final canDelete =
+                      profile != null && profile.canDeleteLog(log.createdBy);
                   final detailsParts = <String>[
                     if (log.fromWarehouse != null && log.toWarehouse != null)
                       '${log.fromWarehouse} ← ${log.toWarehouse}',
@@ -797,6 +859,16 @@ class _ActivityFeedScreenState extends ConsumerState<ActivityFeedScreen> {
                                 icon: const Icon(
                                   Icons.edit_outlined,
                                   size: 19,
+                                ),
+                              ),
+                            if (canDelete)
+                              IconButton(
+                                tooltip: 'حذف',
+                                onPressed: () => _confirmAndDeleteLog(log),
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  size: 19,
+                                  color: AppTheme.errorColor,
                                 ),
                               ),
                           ],

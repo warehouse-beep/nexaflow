@@ -12,11 +12,13 @@ class WarehouseLogCard extends StatelessWidget {
     required this.log,
     this.onWorkOrderTap,
     this.onEdit,
+    this.onDelete,
   });
 
   final WarehouseLog log;
   final VoidCallback? onWorkOrderTap;
   final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   String _formatQty(double qty) {
     return qty == qty.truncateToDouble()
@@ -289,6 +291,15 @@ class WarehouseLogCard extends StatelessWidget {
                     onPressed: onEdit,
                     icon: const Icon(Icons.edit_outlined, size: 18),
                     label: const Text('تعديل'),
+                  ),
+                if (onDelete != null)
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFFDC2626),
+                    ),
+                    onPressed: onDelete,
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: const Text('حذف'),
                   ),
                 if (log.imageUrl != null)
                   TextButton.icon(

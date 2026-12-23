@@ -49,6 +49,7 @@ class _UserAccountEditorSheetState
   late bool _canViewConsolidatedReport;
   late bool _canViewTeamEngagement;
   late LogEditScope _editLogsScope;
+  late LogEditScope _deleteLogsScope;
   late bool _canViewWalletReports;
   late final TextEditingController _leaveBalanceController;
   bool _isSaving = false;
@@ -73,6 +74,7 @@ class _UserAccountEditorSheetState
     _canViewConsolidatedReport = e?.canViewConsolidatedReport ?? false;
     _canViewTeamEngagement = e?.canViewTeamEngagement ?? false;
     _editLogsScope = e?.editLogsScope ?? LogEditScope.none;
+    _deleteLogsScope = e?.deleteLogsScope ?? LogEditScope.none;
     _canViewWalletReports = e?.canViewWalletReports ?? false;
   }
 
@@ -110,6 +112,9 @@ class _UserAccountEditorSheetState
     final finalEditScope = _role == UserRole.admin
         ? LogEditScope.all
         : ((isWalletOnly || isViewer) ? LogEditScope.none : _editLogsScope);
+    final finalDeleteScope = _role == UserRole.admin
+        ? LogEditScope.all
+        : ((isWalletOnly || isViewer) ? LogEditScope.none : _deleteLogsScope);
     final finalCanViewWalletReports = _role == UserRole.admin
         ? true
         : (isWalletOnly ? false : _canViewWalletReports);
@@ -143,6 +148,7 @@ class _UserAccountEditorSheetState
           canViewConsolidatedReport: finalCanViewConsolidated,
           canViewTeamEngagement: finalCanViewEngagement,
           editLogsScope: finalEditScope,
+          deleteLogsScope: finalDeleteScope,
           canViewWalletReports: finalCanViewWalletReports,
           annualLeaveBalance: finalLeaveBalance,
         );
@@ -158,6 +164,7 @@ class _UserAccountEditorSheetState
           canViewConsolidatedReport: finalCanViewConsolidated,
           canViewTeamEngagement: finalCanViewEngagement,
           editLogsScope: finalEditScope,
+          deleteLogsScope: finalDeleteScope,
           canViewWalletReports: finalCanViewWalletReports,
           annualLeaveBalance: finalLeaveBalance,
         );
@@ -498,6 +505,52 @@ class _UserAccountEditorSheetState
                         onChanged: (val) {
                           if (val != null) {
                             setState(() => _editLogsScope = val);
+                          }
+                        },
+                      ),
+                    ),
+                  const Divider(height: 20),
+                  Text(
+                    'صلاحية حذف الحركات المسجلة',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('السماح بحذف الحركات المسجلة'),
+                    subtitle: const Text(
+                      'الحذف نهائي من السجل العام ويخضع لسياسة الأمان على الخادم',
+                    ),
+                    value: _deleteLogsScope != LogEditScope.none,
+                    onChanged: (enabled) {
+                      setState(() {
+                        _deleteLogsScope =
+                            enabled ? LogEditScope.own : LogEditScope.none;
+                      });
+                    },
+                  ),
+                  if (_deleteLogsScope != LogEditScope.none)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: DropdownButtonFormField<LogEditScope>(
+                        initialValue: _deleteLogsScope,
+                        decoration: const InputDecoration(
+                          labelText: 'نطاق الحذف المسموح',
+                          prefixIcon: Icon(Icons.delete_outline_rounded),
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: LogEditScope.own,
+                            child: Text('حذف إدخالاته فقط'),
+                          ),
+                          DropdownMenuItem(
+                            value: LogEditScope.all,
+                            child: Text('حذف إدخالاته وإدخالات الغير'),
+                          ),
+                        ],
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => _deleteLogsScope = val);
                           }
                         },
                       ),

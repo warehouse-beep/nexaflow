@@ -1130,7 +1130,8 @@ class _UsersManagementTabState extends ConsumerState<_UsersManagementTab> {
                           '${user.role == UserRole.admin || (user.canViewReports && user.hasAllReportsAccess) ? 'الأرصدة: كل الشيتات' : (user.canViewReports ? 'الأرصدة: ${user.allowedReportScopes.length} محدد' : 'بدون أرصدة')}\n'
                           'التقرير المجمع: ${(user.role == UserRole.admin || user.canViewConsolidatedReport) ? 'مفعل' : 'غير مفعل'} • '
                           'تفاعل الفريق: ${(user.role == UserRole.admin || user.canViewTeamEngagement) ? 'مفعل' : 'غير مفعل'} • '
-                          'تعديل الحركات: ${user.role == UserRole.admin ? 'الكل' : user.editLogsScope.label}\n'
+                          'تعديل الحركات: ${user.role == UserRole.admin ? 'الكل' : user.editLogsScope.label} • '
+                          'حذف الحركات: ${user.role == UserRole.admin ? 'الكل' : user.deleteLogsScope.label}\n'
                           'تقارير المحفظة: ${(user.role == UserRole.admin || user.canViewWalletReports) ? 'مفعل' : 'غير مفعل'} • '
                           '${user.role == UserRole.viewer ? 'خارج منظومة المحفظة' : 'رصيد الإجازات: ${user.annualLeaveBalance.toStringAsFixed(user.annualLeaveBalance % 1 == 0 ? 0 : 1)} يوم'}',
                         ),
